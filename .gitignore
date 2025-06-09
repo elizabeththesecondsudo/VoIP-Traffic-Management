@@ -1,0 +1,54 @@
+# ========== C++ & CMake ==========
+# Build artifacts
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# Compiled binaries
+*.out
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.exe
+
+# VSCode / CLion / Ninja
+*.ninja
+.ninja_deps
+.ninja_log
+
+# ========== Python ==========
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environments
+.env/
+.venv/
+env/
+venv/
+
+# Distribution artifacts
+dist/
+build/
+*.egg-info/
+
+# ========== Editors & OS ==========
+# VSCode
+.vscode/
+# CLion
+.idea/
+# macOS
+.DS_Store
+# Windows
+Thumbs.db
+*.log
+*.tmp
+*.bak
+
+# ========== Keep ini files ==========
+!*.ini
