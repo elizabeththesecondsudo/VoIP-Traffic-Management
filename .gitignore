@@ -47,3 +47,6 @@ Thumbs.db
 
 # ========== Preserve ini files ==========
 !*.ini
+CMakeLists.txt 
+CMakePresets.json 
+Rules.ini 
