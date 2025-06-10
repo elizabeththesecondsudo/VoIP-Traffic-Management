@@ -1,5 +1,4 @@
 # ========== C++ & CMake ==========
-# Build artifacts
 build/
 CMakeFiles/
 CMakeCache.txt
@@ -7,48 +6,44 @@ cmake_install.cmake
 Makefile
 compile_commands.json
 
-# Compiled binaries
-*.out
 *.o
 *.obj
 *.a
 *.so
 *.dll
 *.exe
+*.pdb
 
-# VSCode / CLion / Ninja
-*.ninja
-.ninja_deps
-.ninja_log
+# ========== Visual Studio ==========
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+.vs/
+*.vcxproj.*
+*.csproj.*
+*.pdb
+*.cache
+*.db
 
 # ========== Python ==========
 __pycache__/
 *.py[cod]
 *.pyo
-
-# Virtual environments
+*.egg-info/
 .env/
 .venv/
 env/
 venv/
 
-# Distribution artifacts
-dist/
-build/
-*.egg-info/
-
-# ========== Editors & OS ==========
-# VSCode
-.vscode/
-# CLion
-.idea/
-# macOS
+# ========== OS and Editor ==========
 .DS_Store
-# Windows
 Thumbs.db
 *.log
 *.tmp
 *.bak
+.idea/
+.vscode/
 
-# ========== Keep ini files ==========
+# ========== Preserve ini files ==========
 !*.ini

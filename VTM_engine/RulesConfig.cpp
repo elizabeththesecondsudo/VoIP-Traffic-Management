@@ -10,7 +10,7 @@ namespace VTM
 	{
 		RulesManager::RulesManager() :m_validator()
 		{
-			boost::property_tree::ini_parser::read_ini("C:/Users/ofek/yd-project/test_cmake/Rules.ini", m_rulesTree);
+			boost::property_tree::ini_parser::read_ini("C:/Users/ofek/yd-project/VTM_engine/Rules.ini", m_rulesTree);
 			validate_configuration_file();
 			initialize_codec_config();
 		}
