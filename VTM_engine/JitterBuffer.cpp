@@ -337,7 +337,7 @@ namespace VTM
         void JitterBuffer::clean_old_packets()
         {
             m_buffer.erase(std::remove_if(m_buffer.begin(), m_buffer.end(),
-                [this](const JitterBufferPacket& item)
+                [=](const JitterBufferPacket& item)
                 {
                     return RtpUtilities::is_timestamp_older_or_equal(item.timestamp + item.duration, m_nextPlayoutTimestamp);
                 }),

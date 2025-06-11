@@ -45,7 +45,6 @@ namespace VTM
 			}
 
 			m_monitor.update_receive_stats(buffer->size());
-			//m_translator->transcode(buffer, rtp_obj, m_endpoints.rtp);
 			m_jitterBuffer.push(std::move(buffer), std::move(rtp_obj));
 		}
 
@@ -80,7 +79,7 @@ namespace VTM
 
 			m_consumerTimer.expires_after(TICK_INTERVAL);
 			m_consumerTimer.async_wait(
-				[this](const boost::system::error_code& ec)
+				[=](const boost::system::error_code& ec)
 				{
 					if (ec == boost::asio::error::operation_aborted) return;
 					if (ec)

@@ -110,7 +110,7 @@ namespace VTM
 
             m_cleanupTimer.expires_after(5s);
             m_cleanupTimer.async_wait(
-                [this](const boost::system::error_code& ec)
+                [=](const boost::system::error_code& ec)
                 {
                     if (ec == boost::asio::error::operation_aborted)
                         return;  

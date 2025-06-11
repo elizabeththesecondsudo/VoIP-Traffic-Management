@@ -22,7 +22,7 @@ namespace VTM
 			m_acceptor(net::make_strand(m_ioContext), tcp::endpoint{ tcp::v4(), 8080 }) 
 		{
 			do_accept();
-			m_ioContextThread = std::thread([this] { m_ioContext.run(); });
+			m_ioContextThread = std::thread([=] { m_ioContext.run(); });
 		}
 
 		FrontendBridge::~FrontendBridge()
@@ -37,7 +37,7 @@ namespace VTM
 		{
 			m_acceptor.async_accept(
 				net::make_strand(m_ioContext),
-				[this](beast::error_code error, tcp::socket socket)
+				[=](beast::error_code error, tcp::socket socket)
 				{
 					if (error)
 					{
@@ -55,7 +55,7 @@ namespace VTM
 		{
 			m_ws = std::make_shared<websocket::stream<beast::tcp_stream>>(std::move(socket));
 			m_ws->async_accept(
-				[this](beast::error_code error)
+				[=](beast::error_code error)
 				{
 					if (error)
 					{
@@ -95,7 +95,7 @@ namespace VTM
 			m_writing = true;
 			m_ws->async_write(
 				net::buffer(m_writeQueue.front()),
-				[this](beast::error_code error, size_t bytes_transferred)
+				[=](beast::error_code error, size_t bytes_transferred)
 				{
 					if (error)
 					{
@@ -123,7 +123,7 @@ namespace VTM
 		{
 			m_ws->async_read(
 				m_readBuffer,
-				[this](beast::error_code error, size_t bytes_transferred)
+				[=](beast::error_code error, size_t bytes_transferred)
 				{
 					if (error)
 					{

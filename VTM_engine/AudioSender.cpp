@@ -18,7 +18,7 @@ namespace VTM
             if (socket)
             {
                 socket->async_send_to(boost::asio::buffer(*packet), dest_endpoint,
-                    [this, dest_endpoint](const boost::system::error_code& error, size_t bytes_sent)
+                    [=](const boost::system::error_code& error, size_t bytes_sent)
                     {
                         if (!error)
                         {
@@ -40,7 +40,7 @@ namespace VTM
             if (socket)
             {
                 socket->async_send_to(boost::asio::buffer(*packet), dest_endpoint,
-                    [this, dest_endpoint](const boost::system::error_code& error, size_t bytes_sent)
+                    [=](const boost::system::error_code& error, size_t bytes_sent)
                     {
                         if (!error)
                         {
