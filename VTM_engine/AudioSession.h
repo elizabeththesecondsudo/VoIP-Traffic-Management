@@ -1,5 +1,6 @@
 #ifndef AUDIOSESSION_H
 #define AUDIOSESSION_H
+
 #include "RulesConfig.h"
 #include "AudioSource.h"
 #include "Translator.h"
@@ -8,39 +9,45 @@
 #include <boost/uuid/uuid.hpp>
 #include <memory>
 #include <unordered_map>
+#include "PacketProtocol.h"
 
 namespace VTM
 {
     namespace AudioRelay
     {
-
         class AudioSession
         {
         public:
-            using SourceConfigPair = std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>;
+            AudioSession(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& session_config, boost::asio::io_context& io_context, boost::uuids::uuid id);
+            ~AudioSession() noexcept = default;
 
-            AudioSession(const SourceConfigPair&, boost::asio::io_context&, const boost::uuids::uuid&);
-            ~AudioSession() = default;
+            void process_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet, PacketProtocol protocol);
 
-            void process_rtp_stream(const udp::endpoint&, std::shared_ptr<std::vector<uint8_t>>);
-            void process_rtcp_stream(const udp::endpoint&, std::shared_ptr<std::vector<uint8_t>>);
-
-            boost::uuids::uuid session_id() const { return m_sessionId; }
-            const SessionEndpoints& endpoints() const { return m_endpoints; }
-            bool is_active() const { return m_isActive; }
+            boost::uuids::uuid session_id() const noexcept { return session_id_; }
+            const SessionEndpoints& session_endpoints() const noexcept { return session_endpoints_; }
+            bool is_active() const noexcept { return is_active_; }
 
         private:
-            void check_sources_statuses(const std::vector<PacketParser::RtcpPacket>&);
+            void process_rtp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
+            void process_rtcp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
+            std::pair<const RulesManager::SourceConfig*, const Endpoints*> resolve_rtp_config(const boost::asio::ip::udp::endpoint& endpoint, size_t packet_size) const;
+            AudioSource* get_or_create_source(uint32_t ssrc, const RulesManager::SourceConfig& config, const Endpoints& endpoints);
+            std::optional<uint32_t> extract_rtcp_ssrc(const PacketParser::RtcpPacket& packet) const;
+            const RulesManager::SourceConfig* resolve_rtcp_config(const boost::asio::ip::udp::endpoint& endpoint, size_t packet_size) const;
+            AudioSource* find_source(uint32_t ssrc) const;
+            void handle_sources_status(const std::vector<PacketParser::RtcpPacket>& packets);
+            void handle_bye_packet(const PacketParser::RtcpPacket& packet);
+            void disconnect_source(uint32_t ssrc);
+            void end_session();
 
-            const boost::uuids::uuid m_sessionId;
-            const SourceConfigPair m_sessionConfig;
-            const SessionEndpoints m_endpoints;
-            boost::asio::io_context& m_ioContext;
-            std::shared_ptr<AudioTranscoding::Translator> m_translator;
-            std::unordered_map<uint32_t, std::unique_ptr<AudioSource>> m_sources;
-            bool m_isActive = true;
+            const boost::uuids::uuid session_id_;
+            const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig> session_config_;
+            const SessionEndpoints session_endpoints_;
+            boost::asio::io_context& io_context_;
+            std::shared_ptr<AudioTranscoding::Translator> translator_;
+            std::unordered_map<uint32_t, std::unique_ptr<AudioSource>> sources_;
+            bool is_active_ = true;
         };
-
     } 
 } 
 

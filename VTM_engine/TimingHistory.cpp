@@ -3,38 +3,38 @@
 
 namespace VTM
 {
-	namespace packetHandler
+	namespace PacketHandler
 	{
-		TimingHistory::TimingHistory()
+		TimingHistory::TimingHistory() noexcept
 		{
-			initialize();
+			reset();
 		}
 
-		void TimingHistory::initialize()
+		void TimingHistory::reset() noexcept
 		{
-			m_totalTimingCount = 0;
-			m_timings.clear();
+			total_timings_observed_ = 0;
+			timings_.clear();
 		}
 
-		void TimingHistory::add_timing(int16_t timing)
+		void TimingHistory::record_timing(int16_t timing)
 		{
-			m_totalTimingCount++;
+			constexpr size_t kWindowCapacity = 40;
+
+			++total_timings_observed_;
 			/* Discard packet that won't make it into the list because they're too early */
-			if (m_timings.size() >= MAX_TIMINGS && timing >= m_timings.back())
-				return;
+			if (timings_.size() >= kWindowCapacity && timing >= timings_.back()) return;
 
-			auto pos = std::lower_bound(m_timings.begin(), m_timings.end(), timing, std::greater<int16_t>());
+			auto position = std::lower_bound(timings_.begin(), timings_.end(), timing, std::greater<int16_t>());
 
-			if (m_timings.size() == MAX_TIMINGS)
-				m_timings.pop_back();
+			if (timings_.size() == kWindowCapacity) timings_.pop_back();
 
-			m_timings.insert(pos, timing);
+			timings_.insert(position, timing);
 		}
 
-		void TimingHistory::shift_timing(int16_t amount)
+		void TimingHistory::shift_timings(int16_t amount) noexcept
 		{
-			std::transform(m_timings.begin(), m_timings.end(), m_timings.begin(),
-				[amount](int timing) { return timing + amount; });
+			std::transform(timings_.begin(), timings_.end(), timings_.begin(),
+				[=](int timing) -> int { return timing + amount; });
 		}
 	}
 }

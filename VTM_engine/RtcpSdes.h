@@ -1,58 +1,60 @@
 #ifndef RTCP_SDES_H
 #define RTCP_SDES_H
-#include <iostream>
-#include <span>
+
 #include <vector>
+#include <span>
 #include <optional>
-#include <functional>
+#include <iostream>
 #include "RtcpTypeBase.h"
 
 namespace VTM
 {
-	namespace PacketParser
-	{
-		class SourceDescription :public RtcpTypeBase
-		{
-		public:
-			struct SdesItem
-			{
-				uint8_t type;             // Type of SDES item (e.g., CNAME, NAME)
-				uint8_t length;           // Length of the SDES item data
-				std::vector<uint8_t> data; // SDES item data (e.g., CNAME value)
-			};
-			struct SdesBlock
-			{
-				uint32_t ssrc;            // SSRC of the source
-				std::vector<SdesItem> items; // List of SDES items
-			};
+    namespace PacketParser
+    {
+        class SourceDescription : public RtcpTypeBase
+        {
+        public:
+            struct SdesItem 
+            {
+                uint8_t type = 0;
+                uint8_t length = 0;
+                std::vector<uint8_t> data;
+            };
+            struct SdesBlock 
+            {
+                uint32_t ssrc = 0;
+                std::vector<SdesItem> items;
+            };
 
-			enum SDESType : uint8_t
-			{
-				RTCP_SDES_END = 0,
-				RTCP_SDES_CNAME = 1,
-				RTCP_SDES_NAME = 2,
-				RTCP_SDES_EMAIL = 3,
-				RTCP_SDES_PHONE = 4,
-				RTCP_SDES_LOC = 5,
-				RTCP_SDES_TOOL = 6,
-				RTCP_SDES_NOTE = 7,
-				RTCP_SDES_PRIV = 8
-			};
+            enum class SdesType  
+            {
+                End,
+                Cname,
+                Name,
+                Email,
+                Phone,
+                Loc,
+                Tool,
+                Note,
+                Priv
+            };
 
-			SourceDescription(std::span<const uint8_t>, uint32_t);
-			~SourceDescription() = default;
-			const std::vector<SdesBlock>& blocks() const { return m_blocks; }
-			friend std::ostream& operator<<(std::ostream&, const SourceDescription&);
+            SourceDescription(std::span<const uint8_t> buffer, uint32_t count);
+            ~SourceDescription() noexcept = default;
 
-		private:
-			void parse_data(std::span<const uint8_t>, uint32_t);
-			void parse_sdes_block(std::span<const uint8_t>, size_t&);
-			std::optional<SdesItem> parse_sdes_item(std::span<const uint8_t>, size_t&, size_t&);
+            const std::vector<SdesBlock>& blocks() const { return blocks_; }
 
-			std::vector<SdesBlock> m_blocks; // List of SDES blocks
-		};
-	}
-}
+            friend std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes);
 
+        private:
+            void parse_data(std::span<const uint8_t> buffer, uint32_t count);
+            void parse_sdes_block(std::span<const uint8_t> buffer, size_t& offset);
+            std::optional<SdesItem> parse_sdes_item(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset);
+            bool ensure_available(std::span<const uint8_t> buffer, size_t offset, size_t bytes) const;
 
-#endif // !RTCP_SDES_H
+            std::vector<SdesBlock> blocks_;
+        };
+    }
+} 
+
+#endif // RTCP_SDES_H

@@ -17,9 +17,10 @@ namespace VTM
         class FrontendBridge
         {
         public:
+            ~FrontendBridge() noexcept;
+
             static FrontendBridge& get_instance();
-            void send(const boost::json::object&);
-            ~FrontendBridge();
+            void send(const boost::json::object& msg);
 
         private:
             FrontendBridge();
@@ -31,13 +32,13 @@ namespace VTM
             void do_write();
             void do_read();
 
-            boost::asio::io_context m_ioContext;
-            boost::asio::ip::tcp::acceptor m_acceptor;
-            std::shared_ptr<boost::beast::websocket::stream<boost::beast::tcp_stream>> m_ws;
-            std::queue<std::string> m_writeQueue;
-            bool m_writing;
-            std::thread m_ioContextThread;
-            boost::beast::flat_buffer m_readBuffer;
+            boost::asio::io_context io_context_;
+            boost::asio::ip::tcp::acceptor acceptor_;
+            std::shared_ptr<boost::beast::websocket::stream<boost::beast::tcp_stream>> websocket_stream_;
+            std::queue<std::string> outgoing_message_queue_;
+            bool is_writing_ = false;
+            std::thread io_context_thread_;
+            boost::beast::flat_buffer ws_read_buffer_;
         };
     }
 }

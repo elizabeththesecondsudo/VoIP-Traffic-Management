@@ -2,39 +2,40 @@
 #include "Logger.h"
 #include <algorithm>
 #include <array>
+#include "Typedefs.h"
 
 namespace VTM
 {
     namespace AudioRelay
     {
-        SessionManager::SessionManager(boost::asio::io_context& io_context)
-            :m_ioContext(io_context), gen(), m_cleanupTimer(io_context)
+        SessionManager::SessionManager(net::io_context& io_context)
+            :io_context_(io_context), cleanup_timer_(io_context)
         {
             LOG_INFO("SessionManager initialized.");
             schedule_next_cleanup();
         }
 
-        SessionManager::~SessionManager()
+        SessionManager::~SessionManager() noexcept
         {
-            m_cleanupTimer.cancel();
+            cleanup_timer_.cancel();
         }
 
-        bool SessionManager::is_exist(const udp::endpoint& endpoint, bool flag)
+        bool SessionManager::ensure_session(const udp::endpoint& endpoint, PacketProtocol protocol)
         {
-            auto itr = m_sessions.find(endpoint);
+            auto session_it = endpoint_to_session_.find(endpoint);
 
-            if (itr != m_sessions.end())
+            if (session_it != endpoint_to_session_.end())
             {
                 LOG_DEBUG("Session already exists for endpoint: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
                 return true;
             }
 
-            auto config_opt = RulesManager::get_instance().find_session_config(endpoint, flag);
+            auto session_config_opt = RulesManager::get_instance().find_session_config(endpoint, protocol);
 
-            if (config_opt)
+            if (session_config_opt)
             {
-                const auto& config = *config_opt;
-                create_session(config);
+                const auto& session_config = *session_config_opt;
+                create_session(session_config);
                 return true;
             }
             else
@@ -44,86 +45,66 @@ namespace VTM
             }
         }
 
-        void SessionManager::route_rtp_packet(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> packet)
+        void SessionManager::dispatch_packet_to_session(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> packet, PacketProtocol protocol) const
         {
-            std::shared_ptr<AudioSession> session = m_sessions.at(endpoint);
-            if (session)
+            const auto session_it = endpoint_to_session_.find(endpoint);
+            if (session_it != endpoint_to_session_.end())
             {
-                LOG_DEBUG("RTP packet routed from: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
-                session->process_rtp_stream(endpoint, packet);
-            }
-        }
-
-        void SessionManager::route_rtcp_packet(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> packet)
-        {
-            std::shared_ptr<AudioSession> session = m_sessions.at(endpoint);
-            if (session)
-            {
-                LOG_DEBUG("RTCP packet routed from: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
-                session->process_rtcp_stream(endpoint, packet);
+                const auto& session = session_it->second;
+                LOG_DEBUG("packet routed from: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
+                session->process_stream(endpoint, packet, protocol);
             }
         }
 
         void SessionManager::create_session(const SourceConfigPair& config)
         {
-            boost::uuids::uuid id = gen();
-            auto session = std::make_shared<AudioSession>(config, m_ioContext, id);
+            static constexpr size_t kEndpointsPerSession = 4;
+            const auto id = uuid_gen_();
+            auto session = std::make_shared<AudioSession>(config, io_context_, id);
             LOG_INFO("Created new session with ID: " + boost::uuids::to_string(session->session_id()));
 
-            const auto& endpoints = session->endpoints();  
-            const udp::endpoint a_rtp = endpoints.A.rtp;
-            const udp::endpoint b_rtp = endpoints.B.rtp;
-            const udp::endpoint a_rtcp = endpoints.A.rtcp;
-            const udp::endpoint b_rtcp = endpoints.B.rtcp;
+            const auto& endpoints = session->session_endpoints();  
+            const std::array<udp::endpoint, kEndpointsPerSession> keys{ endpoints.A.rtp, endpoints.B.rtp, endpoints.A.rtcp, endpoints.B.rtcp };
 
-            m_sessions.emplace(a_rtp, session);
-            m_sessions.emplace(b_rtp, session);
-            m_sessions.emplace(a_rtcp, session);
-            m_sessions.emplace(b_rtcp, session);
+            for (const auto& key : keys)
+            {
+                endpoint_to_session_.emplace(key, session);
+            }
         }
 
-        void SessionManager::cleanup_inactive_sessions()
+        void SessionManager::remove_inactive_sessions()
         {
-            for (auto it = m_sessions.begin(); it != m_sessions.end(); )
+            std::erase_if(endpoint_to_session_, [&](auto& kv)
             {
-                auto& session = it->second;
-                if (!session->is_active())
+                auto& session = kv.second;
+                if (!session->is_active()) 
                 {
+                    const auto id = session->session_id();
                     LOG_INFO("Removing inactive session "
-                        + boost::uuids::to_string(session->session_id())
+                        + boost::uuids::to_string(id)
                         + " for endpoint "
-                        + it->first.address().to_string()
-                        + ":" + std::to_string(it->first.port()));
+                        + kv.first.address().to_string()
+                        + ":" + std::to_string(kv.first.port()));
 
-                    it = m_sessions.erase(it);
+                    return true; // mark for erase
                 }
-                else
-                {
-                    ++it;
-                }
-            }
+
+                return false; // keep
+            });
         }
 
         void SessionManager::schedule_next_cleanup()
         {
-            using namespace std::chrono_literals;
+            static constexpr std::chrono::seconds kCleanupPeriod{ 5 };
 
-            m_cleanupTimer.expires_after(5s);
-            m_cleanupTimer.async_wait(
-                [=](const boost::system::error_code& ec)
+            cleanup_timer_.expires_after(kCleanupPeriod);
+            cleanup_timer_.async_wait(
+                [=](const boost::system::error_code& error)
                 {
-                    if (ec == boost::asio::error::operation_aborted)
-                        return;  
+                    if (error == boost::asio::error::operation_aborted) return;  
 
-                    if (ec)
-                    {
-                        LOG_ERROR("Session cleanup timer error: " + ec.message());
-                        schedule_next_cleanup();
-                    }
-                    else
-                    {
-                        cleanup_inactive_sessions();
-                    }
+                    if (error) LOG_ERROR("Session cleanup timer error: " + error.message());
+                    else remove_inactive_sessions();
 
                     schedule_next_cleanup();
                 });

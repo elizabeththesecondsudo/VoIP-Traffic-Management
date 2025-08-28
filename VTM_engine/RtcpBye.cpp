@@ -1,56 +1,58 @@
 #include "RtcpBye.h"
 #include "Logger.h"
+#include "Utils.h"
 
 namespace VTM
 {
 	namespace PacketParser
 	{
-		Bye::Bye(std::span<const uint8_t> type_info, uint32_t count) :RtcpTypeBase()
+		Bye::Bye(std::span<const uint8_t> type_info, uint32_t count) 
 		{
 			parse_data(type_info, count);
 		}
 
 		void Bye::parse_data(std::span<const uint8_t> type_info, uint32_t count)
 		{
+			LOG_DEBUG("Constructing RTCP Bye packet with count = " + std::to_string(count));
+
+			const size_t expected_size = static_cast<size_t>(count * sizeof(uint32_t));
 			if (type_info.size() != static_cast<size_t>((count * sizeof(uint32_t))))
 			{
-				m_flag = false;
+				LOG_ERROR("RTCP Bye packet has invalid size. Expected: " + std::to_string(expected_size) + ", got: " + std::to_string(type_info.size()));
+				flag_ = false;
 				return;
 			}
 
 			size_t offset = 0;
-			m_ssrcs.reserve(static_cast<size_t>(count));
+			ssrcs_.reserve(static_cast<size_t>(count));
 
-			for (int i = 0; i < count; i++)
+			for (uint32_t i = 0; i < count; i++)
 			{
-				uint32_t ssrc = (type_info[offset] << 24) | (type_info[offset + 1] << 16) |
-					(type_info[offset + 2] << 8) | type_info[offset + 3];
-				m_ssrcs.push_back(ssrc);
+				uint32_t ssrc = Utils::read_uint32(type_info, offset);
+				LOG_DEBUG("Parsed SSRC #" + std::to_string(i) + ": " + std::to_string(ssrc));
+				ssrcs_.push_back(ssrc);
+				offset += sizeof(uint32_t);
 			}
 		}
 
 		std::ostream& operator<<(std::ostream& os, const Bye& bye)
 		{
-			if (bye.m_flag)
+			if (bye.flag_)
 			{
 				os << "RTCP Bye Packet:\n";
-				os << "  Number of SSRCs: " << bye.m_ssrcs.size() << "\n";
+				os << "  Number of SSRCs: " << bye.ssrcs_.size() << "\n";
 
-				if (!bye.m_ssrcs.empty())
+				if (!bye.ssrcs_.empty())
 				{
 					os << "  SSRCs:\n";
-					for (const auto& ssrc : bye.m_ssrcs)
+					for (const auto& ssrc : bye.ssrcs_)
 					{
-						os << "    " << ssrc << "\n";
+						os << "\t" << ssrc << "\n";
 					}
 				}
-				else
-				{
-					os << "  No SSRCs provided.\n";
-				}
+				else os << "  No SSRCs provided.\n";
 			}
-			else
-				os << "Not Bye packet";
+			else os << "Not Bye packet";
 
 			return os;
 		}

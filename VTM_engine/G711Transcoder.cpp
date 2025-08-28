@@ -1,17 +1,16 @@
 #include "G711Transcoder.h"
-#include "Logger.h"
-#include <iostream>
 #include <algorithm>
 #include <mutex>
+#include "Codec.h"
 
 namespace VTM
 {
     namespace AudioTranscoding
     {
-        std::array<uint8_t, G711Transcoder::ALAW_DECODE_TABLE_SIZE> G711Transcoder::s_alawLookupTable;
-        std::array<uint16_t, G711Transcoder::ALAW_ENCODE_TABLE_SIZE> G711Transcoder::s_pcmLookupTable;
+        std::array<uint8_t, 65536> G711Transcoder::linear_to_alaw_lut_;
+        std::array<uint16_t, 256> G711Transcoder::alaw_to_linear_lut_;
 
-        void G711Transcoder::compress(std::vector<uint8_t>& encoded_audio, const std::vector<int16_t>& linear_pcm_audio)
+        void G711Transcoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
             encoded_audio.resize(linear_pcm_audio.size());
             std::transform
@@ -20,12 +19,12 @@ namespace VTM
                 [](int16_t pcm_value) -> uint8_t
                 {
                     uint16_t unsigned_pcm = static_cast<uint16_t>(pcm_value);
-                    return s_alawLookupTable[unsigned_pcm];
+                    return linear_to_alaw_lut_[unsigned_pcm];
                 }
             );
         }
 
-        void G711Transcoder::decompress(const std::vector<uint8_t>& encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+        void G711Transcoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
             linear_pcm_audio.resize(encoded_audio.size());
             std::transform
@@ -33,104 +32,115 @@ namespace VTM
                 encoded_audio.begin(), encoded_audio.end(), linear_pcm_audio.begin(),
                 [](uint8_t alaw_value) -> int16_t
                 {
-                    return static_cast<int16_t>(s_pcmLookupTable[alaw_value]);
+                    return static_cast<int16_t>(alaw_to_linear_lut_[alaw_value]);
                 }
             );
         }
 
-        uint8_t G711Transcoder::get_payload_type()
+        uint8_t G711Transcoder::payload_type()
         {
-            return PT_G711_ALAW;
+            return static_cast<uint8_t>(PayloadType::G711_alaw);
         }
 
-        int G711Transcoder::get_bitrate()
+        int G711Transcoder::bitrate()
         {
-            return BIT_G711_ALAW;
+            return static_cast<int>(Bitrate::G711_alaw);
         }
 
-        int G711Transcoder::get_sampling_rate()
+        int G711Transcoder::sampling_rate()
         {
-            constexpr int ALAW_SAMPLING_RATE = 8000;
-            return ALAW_SAMPLING_RATE;
+            return kSampleRate;
         }
 
-        uint8_t G711Transcoder::linear_to_alaw(int16_t pcm_value)
+        uint8_t G711Transcoder::linear_to_alaw(int16_t pcm_value) noexcept
         {
             uint8_t alaw_value;
-            int16_t mask, segment;
-            /*A-law table is defined on 13-bit input magnitude*/
+            int16_t sign_mask;
+
+            // Scale down to 13-bit magnitude
             pcm_value >>= 3;
-            /*Select sign mask*/
-            if (pcm_value > 0)
-                mask = 0xD5; // 1101 0101b
+
+            // Select mask based on sign and normalize magnitude
+            if (pcm_value > 0) sign_mask = 0xD5; // Positive sign pattern
             else
             {
-                mask = 0x55; // 0101 0101b
+                sign_mask = 0x55; // Negative sign pattern
                 pcm_value = -pcm_value - 1;
             }
-            /* find segment */
-            segment = static_cast<int16_t>(
-                std::lower_bound(SEGMENTS_UPPER_BOUNDS.begin(), SEGMENTS_UPPER_BOUNDS.end(), pcm_value) -
-                SEGMENTS_UPPER_BOUNDS.begin());
 
-            if (segment >= SEGMENTS_UPPER_BOUNDS.size())
-                alaw_value = static_cast<uint8_t>(0x7F ^ mask); //for out-of-range magnitudes (clamp)
+            // Find segment index using upper bounds table
+            const int16_t segment_index = static_cast<int16_t>(
+                std::lower_bound(kSegmentThresholds.begin(), kSegmentThresholds.end(), pcm_value) - kSegmentThresholds.begin());
+
+            if (segment_index >= kSegmentThresholds.size())
+            {
+                // Clamp out-of-range magnitudes to maximum
+                alaw_value = static_cast<uint8_t>(0x7F ^ sign_mask);
+            }
             else
             {
-                /*Compute quantisation bits, according to piece-wise logarithmic step-size of A-law*/
-                alaw_value = static_cast<uint8_t>(segment << SEG_SHIFT);
+                // Encode segment index
+                alaw_value = static_cast<uint8_t>(segment_index << kSegShift);
 
-                if (segment < 2)
-                    alaw_value |= (pcm_value >> 1) & QUANT_MASK;
-                else
-                    alaw_value |= (pcm_value >> segment) & QUANT_MASK;
-                /*XOR with mask to insert sign bit (bit 7) and toggle pattern.*/
-                alaw_value ^= mask;
+                // Quantize sample within segment
+                if (segment_index < 2) alaw_value |= (pcm_value >> 1) & kQuantMask;
+                else alaw_value |= (pcm_value >> segment_index) & kQuantMask;
+
+                // Apply sign bit and A-law pattern inversion
+                alaw_value ^= sign_mask;
             }
 
             return alaw_value;
         }
 
-        int16_t G711Transcoder::alaw_to_linear(uint8_t alaw_value)
+        int16_t G711Transcoder::alaw_to_linear(uint8_t alaw_value) noexcept
         {
-            int16_t pcm_value, segment;
-            /*Undo the even-bit toggle, This restores the true sign and bit pattern.*/
+            // Undo bit toggle to restore true sign and magnitude pattern
             alaw_value ^= 0x55;
-            /*Extract magnitude bits*/
-            pcm_value = (alaw_value & QUANT_MASK) << 4;
-            segment = (alaw_value & SEG_MASK) >> SEG_SHIFT;
-            /* Add bias and scale according to segment */
-            switch (segment)
+
+            // Extract quantization bits (lower 4 bits of magnitude)
+            int16_t pcm_value = (alaw_value & kQuantMask) << 4;
+
+            // Extract segment index (logarithmic bucket)
+            const int16_t segment_index = (alaw_value & kSegMask) >> kSegShift;
+
+            // Add bias and scale according to segment
+            switch (segment_index)
             {
             case 0: pcm_value += 8; break;
             case 1: pcm_value += 0x108; break;
-            default: pcm_value += 0x108; pcm_value <<= segment - 1; break;
+            default: pcm_value += 0x108; pcm_value <<= (segment_index - 1); break;
             }
-            /*sign bit (1 = positive, 0 = negative)*/
-            pcm_value = ((alaw_value & SIGN_BIT) ? pcm_value : -pcm_value);
+
+            // Apply sign bit (1 = positive, 0 = negative)
+            pcm_value = ((alaw_value & kSignBit) ? pcm_value : -pcm_value);
 
             return pcm_value;
         }
 
-        void G711Transcoder::generate_alaw_lookup_table()
+        void G711Transcoder::build_linear_to_alaw_lut() noexcept
         {
-            for (size_t i = 0; i < s_alawLookupTable.size(); ++i)
-                s_alawLookupTable[i] = linear_to_alaw(static_cast<int16_t>(i));
+            for (size_t i = 0; i < linear_to_alaw_lut_.size(); ++i)
+            {
+                linear_to_alaw_lut_[i] = linear_to_alaw(static_cast<int16_t>(i));
+            }
         }
 
-        void G711Transcoder::generate_pcm_lookup_table()
+        void G711Transcoder::build_alaw_to_linear_lut() noexcept
         {
-            for (size_t i = 0; i < s_pcmLookupTable.size(); ++i)
-                s_pcmLookupTable[i] = static_cast<uint16_t>(alaw_to_linear(static_cast<uint8_t>(i)));
+            for (size_t i = 0; i < alaw_to_linear_lut_.size(); ++i)
+            {
+                alaw_to_linear_lut_[i] = static_cast<uint16_t>(alaw_to_linear(static_cast<uint8_t>(i)));
+            }
         }
 
-        void G711Transcoder::initialize_alaw_lookup_tables()
+        void G711Transcoder::initialize_alaw_lookup_tables() noexcept
         {
             static std::once_flag init_flag;
             std::call_once(init_flag, []()
                 {
-                    generate_alaw_lookup_table();
-                    generate_pcm_lookup_table();
+                    build_linear_to_alaw_lut();
+                    build_alaw_to_linear_lut();
                 });
         }
     }

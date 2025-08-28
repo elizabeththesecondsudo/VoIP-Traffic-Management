@@ -1,127 +1,179 @@
 #include "AudioSession.h"
 #include "Rtp.h"
-#include "Rtcp.h"
+#include "RtcpCompoundPacket.h"
 #include "Logger.h"
 #include "FrontendBridge.h"
 #include "JsonMessageBuilder.h"
+#include "Typedefs.h"
 
 namespace VTM
 {
     namespace AudioRelay
     {
-        AudioSession::AudioSession(const SourceConfigPair& session_config, boost::asio::io_context& io_context, const boost::uuids::uuid& id)
-            :m_sessionId(id), m_sessionConfig(session_config), m_endpoints(session_config), m_ioContext(io_context),
-            m_translator(std::make_shared<AudioTranscoding::Translator>(m_sessionConfig, m_endpoints, m_sessionId))
+        AudioSession::AudioSession(const SourceConfigPair& session_config, boost::asio::io_context& io_context, boost::uuids::uuid id)
+            :session_id_(id), session_config_(session_config), session_endpoints_(session_config), io_context_(io_context),
+            translator_(std::make_shared<AudioTranscoding::Translator>(session_config_, session_endpoints_, session_id_))
         {
-            auto msg = FrontendComm::JsonMessageBuilder::session_init(m_sessionConfig, m_sessionId);
+            auto msg = FrontendComm::JsonMessageBuilder::session_init(session_config_, session_id_);
             FrontendComm::FrontendBridge::get_instance().send(msg);
         }
 
-        void AudioSession::process_rtp_stream( const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
+        void AudioSession::process_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet, PacketProtocol protocol)
         {
-            auto rtp_packet = std::make_shared<PacketParser::RtpPacket>(*raw_packet);
+            switch (protocol)
+            {
+            case PacketProtocol::RTP: process_rtp_stream(endpoint, raw_packet); break;
+            case PacketProtocol::RTCP: process_rtcp_stream(endpoint, raw_packet); break;
+            default: break;
+            }
+        }
+
+        void AudioSession::process_rtp_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
+        {
+            auto rtp_packet = std::make_unique<PacketParser::RtpPacket>(*raw_packet);
             if (!rtp_packet->is_packet_rtp()) return;
 
-            uint32_t ssrc = rtp_packet->ssrc();
-            AudioSource* src = nullptr;
-            const RulesManager::SourceConfig* config = nullptr;
+            const uint32_t ssrc = rtp_packet->ssrc();
+            const size_t packet_size = raw_packet->size();
 
-            auto it = m_sources.find(ssrc);
-            if (it == m_sources.end())
-            {
-                Endpoints src_endpoints;
-                if (endpoint == m_endpoints.A.rtp &&
-                    raw_packet->size() <= m_sessionConfig.first.max_packet_size)
-                {
-                    config = &m_sessionConfig.first;
-                    src_endpoints = m_endpoints.A;
-                }
-                else if (endpoint == m_endpoints.B.rtp && raw_packet->size() <= m_sessionConfig.second.max_packet_size)
-                {
-                    config = &m_sessionConfig.second;
-                    src_endpoints = m_endpoints.B;
-                }
-                if (!config) return;
+            LOG_DEBUG("Processing RTP packet. SSRC: " + std::to_string(ssrc) + ", Size: " + std::to_string(packet_size));
 
-                auto source = std::make_unique<AudioSource>(*config, m_ioContext, m_sessionId, m_translator, src_endpoints);
-                source->set_ssrc(ssrc);
-                src = source.get();
-                m_sources.emplace(ssrc, std::move(source));
-                if (raw_packet->size() > config->max_packet_size) return;
-            }
-            else
+            const auto [config, endpoints] = resolve_rtp_config(endpoint, packet_size);
+            if (!config || !endpoints)
             {
-                src = it->second.get();
-                config = (endpoint == m_endpoints.A.rtp ? &m_sessionConfig.first : &m_sessionConfig.second);
-                if (raw_packet->size() > config->max_packet_size) return;
+                LOG_ERROR("Invalid RTP endpoint or oversized packet: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
+                return;
             }
 
-            src->get_rtp_stream(std::move(raw_packet), std::move(rtp_packet));
+            auto* source = get_or_create_source(ssrc, *config, *endpoints);
+            if (!source) return;
 
-            auto msg = FrontendComm::JsonMessageBuilder::talking(src->rtp_endpoint(), m_sessionId);
+            LOG_DEBUG("Delivering RTP packet to AudioSource. SSRC: " + std::to_string(ssrc));
+            source->handle_rtp_packet(std::move(raw_packet), std::move(rtp_packet));
+
+            auto msg = FrontendComm::JsonMessageBuilder::talking(source->rtp_endpoint(), session_id_);
             FrontendComm::FrontendBridge::get_instance().send(msg);
         }
 
         void AudioSession::process_rtcp_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
         {
-            PacketParser::RtcpCompoundPacket rtcp_compound(*raw_packet);
-            if (!rtcp_compound.is_packet_compund_rtcp()) return;
+            PacketParser::RtcpCompoundPacket compound(*raw_packet);
+            if (!compound.is_packet_compund_rtcp()) return;
 
-            const auto& packets = rtcp_compound.get_compound();
+            const auto& packets = compound.compound_packet();
             if (packets.empty()) return;
 
-            uint32_t compound_ssrc = 0;
-            switch (packets.front().type())
+            auto compound_ssrc = extract_rtcp_ssrc(packets.front());
+            if (!compound_ssrc)
             {
-            case PacketParser::RtcpPacket::SR:
-                compound_ssrc = packets.front().sender_report()->ssrc();
-                break;
-            case PacketParser::RtcpPacket::RR:
-                compound_ssrc = packets.front().reception_report()->ssrc();
-                break;
-            default:
+                LOG_ERROR("Failed to extract SSRC from RTCP compound packet.");
                 return;
             }
 
-            const RulesManager::SourceConfig* config = (endpoint == m_endpoints.A.rtp ? &m_sessionConfig.first : &m_sessionConfig.second);
-            auto it = m_sources.find(compound_ssrc);
-            if (it == m_sources.end() || raw_packet->size() > config->max_packet_size) return;
-            AudioSource* src = it->second.get();
-            src->get_rtcp_stream(raw_packet, rtcp_compound);
-            check_sources_statuses(packets);
+            const auto* config = resolve_rtcp_config(endpoint, raw_packet->size());
+            if (!config)
+            {
+                LOG_ERROR("Invalid RTCP endpoint or oversized packet. Endpoint: " + endpoint.address().to_string());
+                return;
+            }
+
+            auto* source = find_source(*compound_ssrc);
+            if (!source)
+            {
+                LOG_WARNING("Received RTCP packet for unknown SSRC: " + std::to_string(*compound_ssrc));
+                return;
+            }
+
+            source->handle_rtcp_packet(raw_packet, compound);
+            handle_sources_status(packets);
         }
 
-        void AudioSession::check_sources_statuses(const std::vector<PacketParser::RtcpPacket>& compound)
+        std::pair<const RulesManager::SourceConfig*, const Endpoints*> AudioSession::resolve_rtp_config(const udp::endpoint& endpoint, size_t packet_size) const
         {
-            for (auto const& packet : compound)
-            {
-                if (packet.type() == PacketParser::RtcpPacket::BYE)
-                {
-                    if (auto bye = packet.bye(); bye && bye->flag())
-                    {
-                        const auto& ssrcs = bye->ssrcs();
+            if (endpoint == session_endpoints_.A.rtp && packet_size <= session_config_.first.max_packet_size) return { &session_config_.first, &session_endpoints_.A };
+            if (endpoint == session_endpoints_.B.rtp && packet_size <= session_config_.second.max_packet_size) return { &session_config_.second, &session_endpoints_.B };
 
-                        for (uint32_t ssrc : ssrcs)
-                        {
-                            auto it = m_sources.find(ssrc);
-                            if (it != m_sources.end())
-                            {
-                                auto msg = FrontendComm::JsonMessageBuilder::disconnected(it->second->rtp_endpoint(), m_sessionId);
-                                m_sources.erase(it);
-                                FrontendComm::FrontendBridge::get_instance().send(msg);
-                            }
-                        }
-                    }
-                }
+            return { nullptr, nullptr };
+        }
+
+        AudioSource* AudioSession::get_or_create_source(uint32_t ssrc, const RulesManager::SourceConfig& config, const Endpoints& endpoints)
+        {
+            auto source_it = sources_.find(ssrc);
+            if (source_it != sources_.end()) return source_it->second.get();
+
+            auto source = std::make_unique<AudioSource>(config, io_context_, session_id_, translator_, endpoints);
+            source->setup_ssrc(ssrc);
+
+            auto* source_ptr = source.get();
+            sources_.emplace(ssrc, std::move(source));
+
+            LOG_INFO("Created new AudioSource for SSRC: " + std::to_string(ssrc));
+            return source_ptr;
+        }
+
+        std::optional<uint32_t> AudioSession::extract_rtcp_ssrc(const PacketParser::RtcpPacket& packet) const
+        {
+            using RtcpType = PacketParser::RtcpPacket::RtcpType;
+
+            switch (packet.type())
+            {
+            case RtcpType::SR: if (auto sr = packet.sender_report(); sr && sr->flag()) return sr->ssrc(); break;
+            case RtcpType::RR: if (auto rr = packet.reception_report(); rr && rr->flag()) return rr->ssrc(); break;
             }
 
-            if (m_sources.empty())
+            return std::nullopt;
+        }
+
+        const RulesManager::SourceConfig* AudioSession::resolve_rtcp_config(const udp::endpoint& endpoint, size_t packet_size) const
+        {
+            if (endpoint == session_endpoints_.A.rtcp && packet_size <= session_config_.first.max_packet_size) return &session_config_.first;
+            if (endpoint == session_endpoints_.B.rtcp && packet_size <= session_config_.second.max_packet_size) return &session_config_.second;
+
+            return nullptr;
+        }
+
+        AudioSource* AudioSession::find_source(uint32_t ssrc) const
+        {
+            auto source_it = sources_.find(ssrc);
+            return (source_it != sources_.end()) ? source_it->second.get() : nullptr;
+        }
+
+        void AudioSession::handle_sources_status(const std::vector<PacketParser::RtcpPacket>& packets)
+        {
+            for (const auto& packet : packets)
             {
-                m_isActive = false;
-                auto msg = FrontendComm::JsonMessageBuilder::session_end(m_sessionId);
-                FrontendComm::FrontendBridge::get_instance().send(msg);
+                if (packet.type() == PacketParser::RtcpPacket::RtcpType::BYE) handle_bye_packet(packet);
             }
+
+            if (sources_.empty()) end_session();
+        }
+
+        void AudioSession::handle_bye_packet(const PacketParser::RtcpPacket& packet)
+        {
+            auto bye = packet.bye();
+            if (!bye || !bye->flag()) return;
+
+            for (const uint32_t ssrc : bye->ssrcs())
+            {
+                disconnect_source(ssrc);
+            }
+        }
+
+        void AudioSession::disconnect_source(uint32_t ssrc)
+        {
+            auto source_it = sources_.find(ssrc);
+            if (source_it == sources_.end()) return;
+
+            auto msg = FrontendComm::JsonMessageBuilder::disconnected(source_it->second->rtp_endpoint(), session_id_);
+            sources_.erase(source_it);
+            FrontendComm::FrontendBridge::get_instance().send(msg);
+        }
+
+        void AudioSession::end_session()
+        {
+            is_active_ = false;
+            auto msg = FrontendComm::JsonMessageBuilder::session_end(session_id_);
+            FrontendComm::FrontendBridge::get_instance().send(msg);
         }
     }
 }
-

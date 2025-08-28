@@ -1,169 +1,139 @@
 #include "RulesConfig.h"
 #include "G711Transcoder.h"
 #include "SpeexTranscoder.h"
-#include <iostream>
 #include <boost/property_tree/ini_parser.hpp>
+#include <sstream>
+#include "Typedefs.h"
 
-namespace VTM
+namespace VTM 
 {
-	namespace Config
-	{
-		RulesManager::RulesManager() :m_validator()
-		{
-			boost::property_tree::ini_parser::read_ini("C:/Users/ofek/yd-project/VTM_engine/Rules.ini", m_rulesTree);
-			validate_configuration_file();
-			initialize_codec_config();
-		}
+    namespace Config 
+    {
+        using ResolvedSession = std::optional<std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>>;
 
-		void RulesManager::validate_configuration_file()
-		{
-			if (!m_rulesTree.get_child_optional("logging"))
-				throw std::runtime_error("Missing [logging] section");
-			m_validator.validate_logging_configuration(m_rulesTree.get_child("logging"));
+        RulesManager::RulesManager() 
+        {
+            boost::property_tree::ini_parser::read_ini("C:/Users/ofek/yd-project/VTM_engine/Rules.ini", rules_tree_);
+            validate_configuration_file();
+            initialize_codec_config();
+        }
 
-			if (!m_rulesTree.get_child_optional("frontend_bridge"))
-				throw std::runtime_error("Missing [frontend_bridge] section");
-			m_validator.validate_frontend_communication(m_rulesTree.get_child("frontend_bridge"));
-			const auto& section = m_rulesTree.get_child("frontend_bridge");
-			int port = section.get<int>("port");
+        void RulesManager::validate_configuration_file() 
+        {
+            std::vector<std::string> errors;
 
-			for (const auto& section : m_rulesTree)
-			{
-				if (section.first.find("session") != 0)
-					continue;
+            if (auto logging = rules_tree_.get_child_optional("logging")) Validation::validate_logging_configuration(*logging, errors);
+            else errors.emplace_back("Missing [logging] section");
 
-				m_validator.validate_session_configuration(section.first, section.second, port);
-			}
-		}
+            if (auto net = rules_tree_.get_child_optional("networking")) Validation::validate_networking(*net, listen_ports_, errors);
+            else errors.emplace_back("Missing [networking] section");
 
-		RulesManager& RulesManager::get_instance()
-		{
-			static RulesManager instance;
-			return instance;
-		}
+            for (const auto& [name, node] : rules_tree_) 
+            {
+                if (!std::string_view(name).starts_with("session")) continue;
+                Validation::validate_session_configuration(name, node, listen_ports_, errors);
+            }
 
-		std::unordered_set<int> RulesManager::get_rtp_streams_ports() const
-		{
-			return get_ports("Listening_RTP_Port");
-		}
+            if (!errors.empty()) 
+            {
+                std::ostringstream oss;
+                oss << "Configuration file contains " << errors.size() << " problem"
+                    << (errors.size() == 1 ? "" : "s") << ":\n";
+                for (const auto& e : errors) oss << "\t" << e << '\n';
+                throw Validation::ConfigError(oss.str());
+            }
+        }
 
-		std::unordered_set<int> RulesManager::get_rtcp_streams_ports() const
-		{
-			return get_ports("Listening_RTCP_Port");
-		}
+        RulesManager& RulesManager::get_instance() 
+        {
+            static RulesManager instance;
+            return instance;
+        }
 
-		std::unordered_set<int> RulesManager::get_ports(const std::string& port_key) const
-		{
-			std::unordered_set<int> ports;
-			for (const auto& section : m_rulesTree)
-			{
-				if (section.first.find("session") == 0)
-				{
-					const auto& session_node = section.second;
-					ports.insert(session_node.get<int>(port_key + "_A"));
-					ports.insert(session_node.get<int>(port_key + "_B"));
-				}
-			}
-			return ports;
-		}
+        uint16_t RulesManager::get_port(AudioRelay::PacketProtocol protocol) const 
+        {
+            switch (protocol) 
+            {
+            case AudioRelay::PacketProtocol::RTP: return listen_ports_.rtp_port;
+            case AudioRelay::PacketProtocol::RTCP: return listen_ports_.rtcp_port;
+            case AudioRelay::PacketProtocol::WebSocket: return listen_ports_.frontend_port;
+            }
+            return {}; 
+        }
 
-		bool RulesManager::is_g711_codec_present() const
-		{
-			return is_codec_present("G711_alaw");
-		}
+        bool RulesManager::is_g711_codec_present() const 
+        {
+            return is_codec_present("G711_alaw");
+        }
 
-		bool RulesManager::is_speex_codec_present() const
-		{
-			return is_codec_present("Speex");
-		}
+        bool RulesManager::is_speex_codec_present() const 
+        {
+            return is_codec_present("Speex");
+        }
 
-		bool RulesManager::is_codec_present(std::string_view codec) const
-		{
-			for (const auto& section : m_rulesTree)
-			{
-				if (section.first.find("session") == 0)
-				{
-					const auto& session_node = section.second;
-					for (char endpoint_label : {'A', 'B'})
-					{
-						std::string suffix = "_" + std::string(1, endpoint_label);
-						if (session_node.get<std::string>("Codec" + suffix) == codec)
-							return true;
-					}
-				}
-			}
-			return false;
-		}
+        bool RulesManager::is_codec_present(std::string_view codec) const 
+        {
+            for (const auto& [name, node] : rules_tree_) 
+            {
+                if (!std::string_view(name).starts_with("session")) continue;
 
-		void RulesManager::initialize_codec_config() const
-		{
-			if (is_g711_codec_present())
-			{
-				AudioTranscoding::G711Transcoder::initialize_alaw_lookup_tables();
-			}
-		}
+                for (char endpoint_label : {'A', 'B'}) 
+                {
+                    const std::string suffix = "_" + std::string(1, endpoint_label);
+                    if (node.get<std::string>("Codec" + suffix) == codec) return true;
+                }
+            }
 
-		size_t RulesManager::find_biggest_mtu() const
-		{
-			size_t biggest_mtu = 0;
-			for (const auto& section : m_rulesTree)
-			{
-				if (section.first.find("session") == 0)
-				{
-					const auto& session_node = section.second;
-					for (char endpoint_label : {'A', 'B'})
-					{
-						std::string suffix = "_" + std::string(1, endpoint_label);
-						size_t mtu = session_node.get<size_t>("Max_Packet_Size" + suffix);
-						biggest_mtu = std::max(biggest_mtu, mtu);
-					}
-				}
-			}
-			return biggest_mtu;
-		}
+            return false;
+        }
 
-		RulesManager::ResolvedSession RulesManager::find_session_config(const udp::endpoint& endpoint, bool is_rtp) const
-		{
-			std::string port_key = is_rtp ? "RTP_Port" : "RTCP_Port";
+        void RulesManager::initialize_codec_config() const 
+        {
+            if (is_g711_codec_present()) AudioTranscoding::G711Transcoder::initialize_alaw_lookup_tables();
+        }
 
-			for (auto const& section : m_rulesTree)
-			{
-				if (section.first.find("session") != 0)
-					continue;
+        size_t RulesManager::find_biggest_mtu() const 
+        {
+            size_t biggest = 0;
 
-				auto const& node = section.second;
+            for (const auto& [name, node] : rules_tree_) 
+            {
+                if (!std::string_view(name).starts_with("session")) continue;
 
-				for (char label : {'A', 'B'})
-				{
-					std::string ip_key = "IP_" + std::string(1, label);
-					std::string port_key_with_suffix = port_key + "_" + label;
+                for (char endpoint_label : {'A', 'B'}) 
+                {
+                    const std::string suffix = "_" + std::string(1, endpoint_label);
+                    const size_t mtu = node.get<size_t>("Max_Packet_Size" + suffix);
+                    biggest = std::max(biggest, mtu);
+                }
+            }
+            return biggest;
+        }
 
-					if (node.get<std::string>(ip_key) == endpoint.address().to_string() &&
-						node.get<int>(port_key_with_suffix) == endpoint.port())
-					{
-						SourceConfig cfgA = build_source_config(node, 'A');
-						SourceConfig cfgB = build_source_config(node, 'B');
-						return std::make_pair(std::move(cfgA), std::move(cfgB));
-					}
-				}
-			}
-			return std::nullopt;
-		}
+        ResolvedSession RulesManager::find_session_config(const udp::endpoint& endpoint, AudioRelay::PacketProtocol protocol) const 
+        {
+            for (const auto& [name, node] : rules_tree_) 
+            {
+                if (!std::string_view(name).starts_with("session")) continue;
 
-		RulesManager::SourceConfig RulesManager::build_source_config(const property_tree& session_node, char side_label)
-		{
-			SourceConfig source_config;
-			std::string label_str(1, side_label);  
+                for (char label : {'A', 'B'}) 
+                {
+                    const std::string ip_key = "IP_" + std::string(1, label);
+                    const std::string port_key = std::string(
+                        (protocol == AudioRelay::PacketProtocol::RTP) ? "RTP_Port_" : "RTCP_Port_") + std::string(1, label);
+                    const std::string ip = node.get<std::string>(ip_key);
+                    const uint16_t port = node.get<uint16_t>(port_key);
 
-			source_config.ip = session_node.get<std::string>("IP_" + label_str);
-			source_config.rtp_port = session_node.get<int>("RTP_Port_" + label_str);
-			source_config.rtcp_port = session_node.get<int>("RTCP_Port_" + label_str);
-			source_config.expected_rtp_port = session_node.get<int>("Listening_RTP_Port_" + label_str);
-			source_config.expected_rtcp_port = session_node.get<int>("Listening_RTCP_Port_" + label_str);
-			source_config.codec = session_node.get<std::string>("Codec_" + label_str);
-			source_config.max_packet_size = session_node.get<size_t>("Max_Packet_Size_" + label_str);
+                    if (ip == endpoint.address().to_string() && port == endpoint.port())
+                    {
+                        SourceConfig config_a(node, 'A');
+                        SourceConfig config_b(node, 'B');
+                        return std::make_pair(std::move(config_a), std::move(config_b));
+                    }
+                }
+            }
 
-			return source_config;
-		}
-	}
-}
+            return std::nullopt;
+        }
+    } 
+} 

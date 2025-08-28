@@ -10,39 +10,34 @@ namespace VTM
         class G711Transcoder : public Transcoder<G711Transcoder>
         {
         public:
-            static constexpr size_t SEGMENT_COUNT = 8;
-            static constexpr size_t ALAW_DECODE_TABLE_SIZE = 65536;  // 16-bit input space
-            static constexpr size_t ALAW_ENCODE_TABLE_SIZE = 256;    // 8-bit output space
-
-            static constexpr int16_t SEG_SHIFT = 4;
-            static constexpr int16_t QUANT_MASK = 0x0F;
-            static constexpr int16_t SEG_MASK = 0x70;
-            static constexpr int16_t SIGN_BIT = 0x80;
-            static constexpr std::array<int16_t, SEGMENT_COUNT> SEGMENTS_UPPER_BOUNDS =
+            static constexpr int16_t kSegShift = 4;
+            static constexpr int16_t kQuantMask = 0x0F;
+            static constexpr int16_t kSegMask = 0x70;
+            static constexpr int16_t kSignBit = 0x80;
+            static constexpr std::array<int16_t, 8> kSegmentThresholds =
             { 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF };
 
-            G711Transcoder() = default;
-            ~G711Transcoder() = default;
-            void compress(std::vector<uint8_t>&, const std::vector<int16_t>&);
-            void decompress(const std::vector<uint8_t>&, std::vector<int16_t>&);
-            static void initialize_alaw_lookup_tables();
+            G711Transcoder() noexcept = default;
+            ~G711Transcoder() noexcept = default;
 
-            static uint8_t get_payload_type();
-            static int get_bitrate();
-            static int get_sampling_rate();
+            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
+            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
+            static void initialize_alaw_lookup_tables() noexcept;
+
+            static uint8_t payload_type();
+            static int bitrate();
+            static int sampling_rate();
 
         private:
-            static uint8_t linear_to_alaw(int16_t);
-            static int16_t alaw_to_linear(uint8_t);
-            static void generate_alaw_lookup_table();
-            static void generate_pcm_lookup_table();
+            static uint8_t linear_to_alaw(int16_t pcm_value) noexcept;
+            static int16_t alaw_to_linear(uint8_t alaw_value) noexcept;
+            static void build_linear_to_alaw_lut() noexcept;
+            static void build_alaw_to_linear_lut() noexcept;
 
-            static std::array<uint8_t, ALAW_DECODE_TABLE_SIZE> s_alawLookupTable;
-            static std::array<uint16_t, ALAW_ENCODE_TABLE_SIZE> s_pcmLookupTable;
+            static std::array<uint8_t, 65536> linear_to_alaw_lut_; // 16-bit input space
+            static std::array<uint16_t, 256> alaw_to_linear_lut_; // 8-bit output space
         };
-
     }
 }
-
 
 #endif // !G711_TRANSCODER_H

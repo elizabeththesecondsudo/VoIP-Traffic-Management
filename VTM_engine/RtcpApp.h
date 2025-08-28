@@ -14,25 +14,26 @@ namespace VTM
 		class App  :public RtcpTypeBase
 		{
 		public:
-			static constexpr uint8_t RTCP_APP_ADD_HEADER_SIZE = 8;
-			static constexpr size_t RTCP_APP_NAME_SIZE = 4;
+			static constexpr uint8_t kRtcpAppAddHeaderSize = 8;
+			static constexpr size_t kRtcpAppNamesize = 4;
 
-			App(std::span<const uint8_t>);
-			~App() = default;
+			App(std::span<const uint8_t> type_info);
+			~App() noexcept = default;
 
-			uint32_t ssrc() const { return m_ssrc; }
-			std::string app_name() const { return std::string(m_appName.begin(), m_appName.end()); }
-			const std::vector<uint8_t>& app_data() const { return m_appData; }
-			friend std::ostream& operator<<(std::ostream&, const App&);
+			uint32_t ssrc() const noexcept { return ssrc_; }
+			std::string app_name() const { return std::string(app_name_.begin(), app_name_.end()); }
+			const std::vector<uint8_t>& app_data() const noexcept { return app_data_; }
+
+			friend std::ostream& operator<<(std::ostream& os, const App& app);
 
 		private:
-			void parse_data(std::span<const uint8_t>);
-			void parse_app_header(std::span<const uint8_t>);
-			void parse_application_data(std::span<const uint8_t>);
+			void parse_data(std::span<const uint8_t> type_info);
+			void parse_app_header(std::span<const uint8_t> type_info);
+			void parse_application_data(std::span<const uint8_t> type_info);
 
-			uint32_t m_ssrc = 0;                // SSRC of the source
-			std::array<uint8_t, RTCP_APP_NAME_SIZE> m_appName = { 0 }; // 4-character application name (e.g., "TEST")
-			std::vector<uint8_t> m_appData; // Application-specific data
+			uint32_t ssrc_ = 0;                // SSRC of the source
+			std::array<uint8_t, kRtcpAppNamesize> app_name_ = { 0 }; // 4-character application name (e.g., "TEST")
+			std::vector<uint8_t> app_data_; // Application-specific data
 		};
 	}
 }

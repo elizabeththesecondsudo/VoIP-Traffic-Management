@@ -1,91 +1,39 @@
-#include "RulesConfig.h"
-#include "Logger.h"
 #include "AudioSender.h"
+#include "Logger.h"
+#include "Typedefs.h"
 
-namespace VTM
+namespace VTM 
 {
-    namespace AudioRelay
+    namespace AudioRelay 
     {
-        AudioSender::AudioSender(net::io_context& io_context) :m_ioContext(io_context)
+        AudioSender::AudioSender(SocketRegistry& socket_registry) noexcept : socket_registry_(socket_registry)
         {
 
         }
 
-        void AudioSender::handle_rtp_send(std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& dest_endpoint, int port)
+        void AudioSender::send_packet(PacketProtocol protocol, std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& destination_endpoint)
         {
-            auto socket = get_rtp_socket(port);
-
-            if (socket)
+            auto socket = socket_registry_.get_socket(protocol);
+            if (!socket) 
             {
-                socket->async_send_to(boost::asio::buffer(*packet), dest_endpoint,
-                    [=](const boost::system::error_code& error, size_t bytes_sent)
+                LOG_WARNING(protocol_name(protocol) + " socket is not available");
+                return;
+            }
+
+            socket->async_send_to(net::buffer(*packet), destination_endpoint,
+                [=](const boost::system::error_code& error, size_t bytes_sent) 
+                {
+                    if (error)
                     {
-                        if (!error)
-                        {
-                            LOG_DEBUG("Sent RTP packet of " + std::to_string(bytes_sent) + " bytes to " + 
-                                dest_endpoint.address().to_string() + ":" + std::to_string(dest_endpoint.port()));
-                        }
-                        else
-                        {
-                            LOG_ERROR("RTP send error: " + error.message());
-                        }
-                    });
-            }
-        }
-
-        void AudioSender::handle_rtcp_send(std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& dest_endpoint, int port)
-        {
-            auto socket = get_rtcp_socket(port);
-
-            if (socket)
-            {
-                socket->async_send_to(boost::asio::buffer(*packet), dest_endpoint,
-                    [=](const boost::system::error_code& error, size_t bytes_sent)
+                        LOG_ERROR(protocol_name(protocol) + " send error: " + error.message());
+                    }
+                    else 
                     {
-                        if (!error)
-                        {
-                            LOG_DEBUG("Sent RTCP packet of " + std::to_string(bytes_sent) + " bytes to " + 
-                                dest_endpoint.address().to_string() + ":" + std::to_string(dest_endpoint.port()));
-                        }
-                        else
-                        {
-                            LOG_ERROR("RTCP send error: " + error.message());
-                        }
-                    });
-            }
-        }
-
-        std::shared_ptr<udp::socket> AudioSender::get_rtp_socket(int port)
-        {
-            LOG_DEBUG("Searching for RTP socket on port: " + std::to_string(port));
-            for (const auto& socket : m_rtpSockets)
-            {
-                if (socket->local_endpoint().port() == port)
-                    return socket;
-            }
-            LOG_WARNING("RTP socket not found on port: " + std::to_string(port));
-            return nullptr;
-        }
-
-        std::shared_ptr<udp::socket> AudioSender::get_rtcp_socket(int port)
-        {
-            LOG_DEBUG("Searching for RTCP socket on port: " + std::to_string(port));
-            for (const auto& socket : m_rtcpSockets)
-            {
-                if (socket->local_endpoint().port() == port)
-                    return socket;
-            }
-            LOG_WARNING("RTCP socket not found on port: " + std::to_string(port));
-            return nullptr;
-        }
-
-        void AudioSender::set_rtp_sockets(const std::vector<std::shared_ptr<udp::socket>>& sockets)
-        {
-            m_rtpSockets = sockets;
-        }
-        void AudioSender::set_rtcp_sockets(const std::vector<std::shared_ptr<udp::socket>>& sockets)
-        {
-            m_rtcpSockets = sockets;
+                        LOG_DEBUG("Sent " + protocol_name(protocol) + " packet of " +
+                            std::to_string(bytes_sent) + " bytes to " +
+                            destination_endpoint.address().to_string() + ":" + std::to_string(destination_endpoint.port()));
+                    }
+                });
         }
     }
-}
+} 

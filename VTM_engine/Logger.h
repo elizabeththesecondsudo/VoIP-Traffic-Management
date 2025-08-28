@@ -1,8 +1,8 @@
 #ifndef LOGGER_H
 #define LOGGER_H
+
 #include <string_view>
-#include <format>
-#include <boost/uuid/uuid_io.hpp>
+#include <string>
 
 namespace VTM
 {
@@ -11,16 +11,19 @@ namespace VTM
 		class Logger
 		{
 		public:
-			Logger(const Logger&) = delete;
-			Logger& operator=(const Logger&) = delete;
+			Logger(const Logger& other) = delete;
+			Logger& operator=(const Logger& other) = delete;
+
 			static Logger& get_instance();
-			void set_severity_filter(std::string_view);
-			void log_trace(std::string_view);
-			void log_debug(std::string_view);
-			void log_info(std::string_view);
-			void log_warning(std::string_view);
-			void log_error(std::string_view);
-			void log_fatal(std::string_view);
+
+			void set_severity_filter(std::string severity_level);
+
+			void log_trace(std::string_view message);
+			void log_debug(std::string_view message);
+			void log_info(std::string_view message);
+			void log_warning(std::string_view message);
+			void log_error(std::string_view message);
+			void log_fatal(std::string_view message);
 
 		private:
 			Logger();

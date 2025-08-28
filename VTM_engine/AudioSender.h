@@ -1,30 +1,26 @@
-#pragma once
-#include <vector>
+#ifndef AUDIO_SENDER_H
+#define AUDIO_SENDER_H
+
 #include <boost/asio.hpp>
+#include "SocketRegistry.h"
+#include "PacketProtocol.h"
 
-namespace VTM
+namespace VTM 
 {
-    namespace AudioRelay
+    namespace AudioRelay 
     {
-        namespace net = boost::asio;
-        using namespace boost::asio::ip;
-
-        class AudioSender
+        class AudioSender 
         {
         public:
-            AudioSender(net::io_context&);
-            ~AudioSender() = default;
-            void handle_rtp_send(std::shared_ptr<std::vector<uint8_t>>, const udp::endpoint&, int);
-            void handle_rtcp_send(std::shared_ptr<std::vector<uint8_t>>, const udp::endpoint&, int);
-            std::shared_ptr<udp::socket> get_rtp_socket(int);
-            std::shared_ptr<udp::socket> get_rtcp_socket(int);
-            void set_rtp_sockets(const std::vector<std::shared_ptr<udp::socket>>&);
-            void set_rtcp_sockets(const std::vector<std::shared_ptr<udp::socket>>&);
+            AudioSender(SocketRegistry& socket_registry) noexcept;
+            ~AudioSender() noexcept = default;
+
+            void send_packet(PacketProtocol protocol, std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& destination_endpoint);
 
         private:
-            net::io_context& m_ioContext;
-            std::vector<std::shared_ptr<udp::socket>> m_rtpSockets;
-            std::vector<std::shared_ptr<udp::socket>> m_rtcpSockets;
+            SocketRegistry& socket_registry_;
         };
     }
 }
+
+#endif // !AUDIO_SENDER_H

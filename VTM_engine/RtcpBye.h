@@ -12,15 +12,17 @@ namespace VTM
 		class Bye :public RtcpTypeBase
 		{
 		public:
-			Bye(std::span<const uint8_t>, uint32_t);
-			~Bye() = default;
-			const std::vector<uint32_t>& ssrcs() const { return m_ssrcs; }
-			friend std::ostream& operator<<(std::ostream&, const Bye&);
+			Bye(std::span<const uint8_t> type_info, uint32_t count);
+			~Bye() noexcept = default;
+
+			const std::vector<uint32_t>& ssrcs() const { return ssrcs_; }
+
+			friend std::ostream& operator<<(std::ostream& os, const Bye& bye);
 
 		private:
-			void parse_data(std::span<const uint8_t>, uint32_t);
+			void parse_data(std::span<const uint8_t> type_info, uint32_t count);
 
-			std::vector<uint32_t> m_ssrcs; // SSRCs of sources leaving
+			std::vector<uint32_t> ssrcs_; // SSRCs of sources leaving
 		};
 	}
 }

@@ -1,53 +1,43 @@
 #ifndef TRANSCODER_H
 #define TRANSCODER_H
 #include <vector>
+#include <span>
 
 namespace VTM
 {
     namespace AudioTranscoding
     {
-        template<typename Codec_transcoder>
+        template<typename CodecTranscoder>
         class Transcoder
         {
         public:
-            enum PayloadType :uint8_t 
+            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
             {
-                PT_G711_ALAW = 8, 
-                PT_SPEEX_NB = 97
-            };
-            enum Bitrate :int 
-            {
-                BIT_G711_ALAW = 64000,
-                BIT_SPEEX_NB = 15000
-            };
-
-            void compress(std::vector<uint8_t>& encoded_audio, const std::vector<int16_t>& linear_pcm_audio)
-            {
-                static_cast<Codec_transcoder*>(this)->compress(encoded_audio, linear_pcm_audio);
+                static_cast<CodecTranscoder*>(this)->encode(encoded_audio, linear_pcm_audio);
             }
 
-            void decompress(const std::vector<uint8_t>& encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
             {
-                static_cast<Codec_transcoder*>(this)->decompress(encoded_audio, linear_pcm_audio);
+                static_cast<CodecTranscoder*>(this)->decode(encoded_audio, linear_pcm_audio);
             }
 
-            static uint8_t get_payload_type() 
+            static uint8_t payload_type()
             {
-                return Codec_transcoder::get_payload_type();
+                return CodecTranscoder::payload_type();
             }
 
-            static int get_bitrate() 
+            static int bitrate()
             {
-                return Codec_transcoder::get_bitrate();
+                return CodecTranscoder::bitrate();
             }
 
-            static int get_sampling_rate() 
+            static int sampling_rate()
             {
-                return Codec_transcoder::get_sampling_rate();
+                return CodecTranscoder::sampling_rate();
             }
 
         protected:
-            Transcoder() = default; 
+            Transcoder() = default;
             ~Transcoder() = default;
         };
     }

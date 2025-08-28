@@ -14,34 +14,30 @@ namespace VTM
 {
 	namespace Logging
 	{
-		namespace logging = boost::log;
-		namespace keywords = boost::log::keywords;
+		namespace Logging = boost::log;
+		namespace Keywords = boost::log::keywords;
 
 		Logger::Logger()
 		{
-			logging::add_console_log
+			Logging::add_console_log
 			(
 				std::cout,
-				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
+				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
 			);
 
-			logging::add_file_log
+			Logging::add_file_log
 			(
-				keywords::file_name = RulesManager::get_instance().get_value<std::string>("logging.file_path"),
-				keywords::rotation_size = 10 * 1024 * 1024,
-				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
-				keywords::auto_flush = true
+				Keywords::file_name = RulesManager::get_instance().get_value<std::string>("logging.file_path"),
+				Keywords::rotation_size = 10 * 1024 * 1024,
+				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
+				Keywords::auto_flush = true
 			);
 
-			std::string severity_level = RulesManager::get_instance().get_value<std::string>("logging.log_filter");
-			std::transform(severity_level.begin(), severity_level.end(), severity_level.begin(),
-				[](unsigned char c) { return std::tolower(c); });
-			set_severity_filter(severity_level);
+			set_severity_filter(RulesManager::get_instance().get_value<std::string>("logging.log_filter"));
 
-			logging::add_common_attributes();
+			Logging::add_common_attributes();
 
-			logging::core::get()->add_global_attribute("ThreadID", logging::attributes::current_thread_id());
-
+			Logging::core::get()->add_global_attribute("ThreadID", Logging::attributes::current_thread_id());
 		}
 
 		Logger& Logger::get_instance()
@@ -50,18 +46,22 @@ namespace VTM
 			return instance;
 		}
 
-		void Logger::set_severity_filter(std::string_view severity_level)
+		void Logger::set_severity_filter(std::string severity_level)
 		{
-			logging::core::get()->set_filter
+			std::transform(severity_level.begin(), severity_level.end(), severity_level.begin(),
+				[](uint8_t c) { return std::tolower(c); });
+
+			Logging::core::get()->set_filter
 			(
-				logging::trivial::severity >=
+				Logging::trivial::severity >=
 				(
-					severity_level == "trace" ? logging::trivial::trace :
-					severity_level == "debug" ? logging::trivial::debug :
-					severity_level == "info" ? logging::trivial::info :
-					severity_level == "error" ? logging::trivial::error :
-					logging::trivial::fatal
-					)
+					severity_level == "trace" ? Logging::trivial::trace :
+					severity_level == "debug" ? Logging::trivial::debug :
+					severity_level == "info" ? Logging::trivial::info :
+					severity_level == "warning" ? Logging::trivial::warning :
+					severity_level == "error" ? Logging::trivial::error :
+					Logging::trivial::fatal
+				)
 			);
 		}
 

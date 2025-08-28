@@ -181,7 +181,7 @@ class UserCard(QWidget):
         self._update_icon()
 
     def update_qos(self, packet_loss, jitter):
-        self.packet_loss = packet_loss = 0
+        self.packet_loss = packet_loss
         self.jitter = jitter
         self.qos_label.setText(self.qos_text())
         self.update_quality_indicator()

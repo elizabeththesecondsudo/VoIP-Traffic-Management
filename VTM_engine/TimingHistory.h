@@ -4,23 +4,24 @@
 
 namespace VTM
 {
-	namespace packetHandler
+	namespace PacketHandler
 	{
 		class TimingHistory
 		{
 		public:
-			static constexpr size_t MAX_TIMINGS = 40;
+			TimingHistory() noexcept;
+			~TimingHistory() noexcept = default;
 
-			TimingHistory();
-			void add_timing(int16_t);
-			void shift_timing(int16_t);
-			friend class JitterBuffer;
+			void reset() noexcept;
+			void record_timing(int16_t timing);
+			void shift_timings(int16_t amount) noexcept;
+
+			size_t total_timings_observed() const noexcept { return total_timings_observed_; }
+			const std::deque<int>& timings() const noexcept { return timings_; }
 
 		private:
-			void initialize();
-
-			size_t m_totalTimingCount; //Number of packet timings we got (including those we discarded)
-			std::deque<int> m_timings; // Sorted list of all the timings
+			size_t total_timings_observed_; //Number of packet timings we got (including those we discarded)
+			std::deque<int> timings_; // Sorted list of all the timings
 		};
 	}
 }

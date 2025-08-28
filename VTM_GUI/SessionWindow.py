@@ -44,8 +44,8 @@ class SessionWindow(QWidget):
         sa = self.session_info.get("sourceA", {})
         sb = self.session_info.get("sourceB", {})
 
-        self.sourceA_card = UserCard(sa.get('ip', 'N/A'), sa.get('rtp_port', 0), "Speex")
-        self.sourceB_card = UserCard(sb.get('ip', 'N/A'), sb.get('rtp_port', 0), "G711_alaw")
+        self.sourceA_card = UserCard(sa.get('ip', 'N/A'), sa.get('rtp_port', 0), sa.get('codec', 'N/A'))
+        self.sourceB_card = UserCard(sb.get('ip', 'N/A'), sb.get('rtp_port', 0), sb.get('codec', 'N/A'))
 
         self.talking_timers = {
             f"{self.sourceA_card.ip}:{self.sourceA_card.rtp_port}": QTimer(self),

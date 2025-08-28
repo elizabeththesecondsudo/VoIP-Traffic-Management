@@ -1,127 +1,165 @@
 #include "RtcpSdes.h"
 #include "Logger.h"
+#include "Utils.h"
 
 namespace VTM
 {
-	namespace PacketParser
-	{
-		SourceDescription::SourceDescription(std::span<const uint8_t> type_info, uint32_t count) :RtcpTypeBase()
-		{
-			parse_data(type_info, count);
-		}
+    namespace PacketParser
+    {
+        SourceDescription::SourceDescription(std::span<const uint8_t> buffer, uint32_t count) 
+        {
+            parse_data(buffer, count);
+        }
 
-		void SourceDescription::parse_data(std::span<const uint8_t> type_info, uint32_t count)
-		{
-			size_t offset = 0;
-			m_blocks.reserve(static_cast<size_t>(count));
-			for (int i = 0; i < count; i++)
-			{
-				parse_sdes_block(type_info, offset);
-			}
-		}
+        void SourceDescription::parse_data(std::span<const uint8_t> buffer, uint32_t count) 
+        {
+            size_t offset = 0;
+            LOG_DEBUG("Constructing SourceDescription with " + std::to_string(count) + " block(s).");
+            blocks_.reserve(count);
 
-		void SourceDescription::parse_sdes_block(std::span<const uint8_t> type_info, size_t& offset)
-		{
-			SdesBlock sdes_block;
-			size_t sdes_chunk_len = 0;
-			if (type_info.size() - offset < sizeof(uint32_t))
-			{
-				m_flag = false;
-				return;
-			}
-			sdes_block.ssrc = (type_info[offset] << 24) | (type_info[offset + 1] << 16) | (type_info[offset + 2] << 8) | type_info[offset + 3];
-			offset += sizeof(uint32_t);
-			sdes_chunk_len += sizeof(uint32_t);
+            for (uint32_t i = 0; i < count; ++i) 
+            {
+                parse_sdes_block(buffer, offset);
+                if (!flag_)
+                {
+                    LOG_ERROR("Failed to parse SDES block #" + std::to_string(i + 1));
+                    return;
+                }
+            }
+        }
 
-			while (offset < type_info.size())
-			{
-				auto item = parse_sdes_item(type_info, sdes_chunk_len, offset);
-				if (!item)
-					return;
-				SdesItem sdes_item = *item;
-				if (sdes_item.type == RTCP_SDES_END)
-					break;
-				sdes_block.items.push_back(std::move(sdes_item));
-			}
-			while ((sdes_chunk_len % sizeof(uint32_t)) != 0 && offset < type_info.size())
-			{
-				if (type_info[offset++] != 0)
-				{
-					m_flag = false;
-					return;
-				}
-				sdes_chunk_len++;
-			}
-			if (sdes_chunk_len % sizeof(uint32_t) != 0)
-			{
-				m_flag = false;
-				return;
-			}
-			m_blocks.push_back(std::move(sdes_block));
-		}
+        void SourceDescription::parse_sdes_block(std::span<const uint8_t> buffer, size_t& offset) 
+        {
+            if (!ensure_available(buffer, offset, sizeof(uint32_t))) 
+            {
+                LOG_ERROR("SDES block too short for SSRC.");
+                flag_ = false;
+                return;
+            }
 
-		std::optional<SourceDescription::SdesItem> SourceDescription::parse_sdes_item(std::span<const uint8_t> typeInfo, size_t& sdes_chunk_len, size_t& offset)
-		{
-			SdesItem item;
+            SdesBlock block;
+            block.ssrc = Utils::read_uint32(buffer, offset);
+            LOG_DEBUG("SDES block SSRC: " + std::to_string(block.ssrc));
+            offset += sizeof(uint32_t);
+            size_t block_len = sizeof(uint32_t);
 
-			if (typeInfo.size() - offset < sizeof(uint8_t))
-			{
-				m_flag = false;
-				return std::nullopt;
-			}
-			item.type = typeInfo[offset++];
-			sdes_chunk_len++;
-			if (item.type == RTCP_SDES_END)
-				return std::ref(item);
-			if (item.type < RTCP_SDES_CNAME || item.type > RTCP_SDES_PRIV)
-			{
-				m_flag = false;
-				return std::nullopt;
-			}
+            while (offset < buffer.size()) 
+            {
+                auto item_opt = parse_sdes_item(buffer, block_len, offset);
+                if (!item_opt)
+                {
+                    LOG_ERROR("Failed to parse SDES item.");
+                    return;
+                }
 
-			if (typeInfo.size() - offset < sizeof(uint8_t))
-			{
-				m_flag = false;
-				return std::nullopt;
-			}
-			item.length = typeInfo[offset++];
-			sdes_chunk_len++;
+                auto& item = *item_opt;
+                if (item.type == static_cast<uint8_t>(SdesType::End))
+                {
+                    LOG_DEBUG("SDES item: END marker found.");
+                    break;
+                }
 
-			if (static_cast<size_t>(item.length) > typeInfo.size() - offset)
-			{
-				m_flag = false;
-				return std::nullopt;
-			}
-			item.data.assign(typeInfo.begin() + offset, typeInfo.begin() + offset + item.length);
-			offset += item.data.size();
-			sdes_chunk_len += item.data.size();
+                LOG_DEBUG("Parsed SDES item: type=" + std::to_string(item.type) + ", length=" + std::to_string(item.length));
+                block.items.push_back(std::move(item));
+            }
 
-			return std::ref(item);
-		}
+            // Padding to 32-bit boundary
+            while ((block_len % sizeof(uint32_t) != 0) && offset < buffer.size())
+            {
+                if (buffer[offset++] != 0) 
+                {
+                    LOG_ERROR("Invalid SDES block padding.");
+                    flag_ = false;
+                    return;
+                }
+                ++block_len;
+            }
 
-		std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes)
-		{
-			if (sdes.m_flag)
-			{
-				os << "SDES Blocks:\n";
+            if (block_len % sizeof(uint32_t) != 0) 
+            {
+                LOG_ERROR("SDES block not 32-bit aligned after padding.");
+                flag_ = false;
+                return;
+            }
 
-				for (const auto& block : sdes.m_blocks)
-				{
-					os << "SSRC: " << block.ssrc << "\n";
-					for (const auto& item : block.items)
-					{
-						os << "  Type: " << static_cast<int>(item.type)
-							<< ", Length: " << static_cast<int>(item.length)
-							<< ", Data: ";
-						for (const auto& byte : item.data)
-							os << static_cast<char>(byte);
-						os << "\n";
-					}
-				}
-			}
-			else
-				os << "Not sdes packet";
-			return os;
-		}
-	}
-}
+            blocks_.push_back(std::move(block));
+        }
+
+        std::optional<SourceDescription::SdesItem> SourceDescription::parse_sdes_item(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
+        {
+            if (!ensure_available(buffer, offset, sizeof(uint8_t))) 
+            {
+                LOG_ERROR("SDES item type byte missing.");
+                flag_ = false;
+                return std::nullopt;
+            }
+
+            SdesItem item;
+            item.type = buffer[offset++];
+            ++block_len;
+
+            if (item.type == static_cast<uint8_t>(SdesType::End)) return item;
+
+            if (item.type < static_cast<uint8_t>(SdesType::Cname) || item.type > static_cast<uint8_t>(SdesType::Priv))
+            {
+                LOG_ERROR("Invalid SDES item type: " + std::to_string(item.type));
+                flag_ = false;
+                return std::nullopt;
+            }
+
+            if (!ensure_available(buffer, offset, sizeof(uint8_t)))
+            {
+                LOG_ERROR("Missing SDES item length byte.");
+                flag_ = false;
+                return std::nullopt;
+            }
+
+            item.length = buffer[offset++];
+            ++block_len;
+
+            if (!ensure_available(buffer, offset, item.length)) 
+            {
+                LOG_ERROR("Not enough bytes for SDES item data. Length: " + std::to_string(item.length));
+                flag_ = false;
+                return std::nullopt;
+            }
+
+            item.data.assign(buffer.begin() + offset, buffer.begin() + offset + item.length);
+            offset += item.length;
+            block_len += item.length;
+
+            return item;
+        }
+
+        bool SourceDescription::ensure_available(std::span<const uint8_t> buffer, size_t offset, size_t bytes) const 
+        {
+            return buffer.size() >= offset + bytes;
+        }
+
+        std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes) 
+        {
+            if (!sdes.flag_) 
+            {
+                os << "Not a valid SDES packet.";
+                return os;
+            }
+
+            os << "SDES Blocks:\n";
+            for (const auto& block : sdes.blocks_) 
+            {
+                os << "SSRC: " << block.ssrc << "\n";
+                for (const auto& item : block.items) {
+                    os << "  Type: " << static_cast<int>(item.type)
+                        << ", Length: " << static_cast<int>(item.length)
+                        << ", Data: ";
+
+                    for (uint8_t byte : item.data)
+                        os << static_cast<char>(byte);
+                    os << "\n";
+                }
+            }
+
+            return os;
+        }
+    }
+} 

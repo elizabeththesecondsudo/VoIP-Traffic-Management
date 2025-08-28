@@ -3,12 +3,15 @@
 #include <iomanip>  
 #include <sstream>
 #include "Logger.h"
+#include "Typedefs.h"
 
 namespace VTM
 {
     namespace FrontendComm
     {
-        json::object JsonMessageBuilder::session_init(const SourceConfigPair& session_config, const boost::uuids::uuid& session_id)
+		namespace json = boost::json;
+
+        json::object JsonMessageBuilder::session_init(const SourceConfigPair& session_config, boost::uuids::uuid session_id)
         {
 			boost::json::object msg;
 			msg["type"] = "session_init";
@@ -40,7 +43,7 @@ namespace VTM
 			return msg;
         }
 
-		json::object JsonMessageBuilder::session_end(const boost::uuids::uuid& session_id)
+		json::object JsonMessageBuilder::session_end(boost::uuids::uuid session_id)
 		{
 			json::object msg;
 
@@ -53,7 +56,7 @@ namespace VTM
 			return msg;
 		}
 
-		json::object JsonMessageBuilder::talking(const udp::endpoint& endpoint, const boost::uuids::uuid& session_id)
+		json::object JsonMessageBuilder::talking(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
 		{
 			json::object msg;
 
@@ -64,7 +67,7 @@ namespace VTM
 			return msg;
 		}
 
-		json::object JsonMessageBuilder::disconnected(const udp::endpoint& endpoint, const boost::uuids::uuid& session_id)
+		json::object JsonMessageBuilder::disconnected(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
 		{
 			json::object msg;
 
@@ -75,7 +78,7 @@ namespace VTM
 			return msg;
 		}
 
-		json::object JsonMessageBuilder::qos_update(const udp::endpoint& endpoint, const boost::uuids::uuid& session_id,
+		json::object JsonMessageBuilder::qos_update(const udp::endpoint& endpoint, boost::uuids::uuid session_id,
 			float packet_loss, float jitter)
 		{
 			json::object msg;
@@ -94,7 +97,7 @@ namespace VTM
 			auto now = std::chrono::system_clock::now();
 			auto t = std::chrono::system_clock::to_time_t(now);
 			std::stringstream ss;
-			ss << std::put_time(std::gmtime(&t), "%FT%TZ");
+			ss << std::put_time(gmtime(&t), "%FT%TZ");
 
 			return ss;
 		}

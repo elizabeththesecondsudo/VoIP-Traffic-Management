@@ -3,19 +3,22 @@
 #include "Logger.h"
 #include "JsonMessageBuilder.h"
 #include "FrontendBridge.h"
+#include "Codec.h"
 
 namespace VTM
 {
 	namespace QoS
 	{
-        Monitor::Monitor(const boost::uuids::uuid& id, const AudioRelay::Endpoints& endpoints)
-            :m_belongToSession(id), m_endpoints(endpoints)
+        Monitor::Monitor(boost::uuids::uuid id, const AudioRelay::Endpoints& endpoints)
+            :belong_to_session_(id), endpoints_(endpoints)
         {
 
         }
 
         void Monitor::handle_sr_packets(const PacketParser::RtcpPacket& sr_packet)
         {
+            using namespace AudioTranscoding;
+
             auto sr_opt = sr_packet.sender_report();
             if (!sr_opt.has_value() || !sr_opt->flag())
             {
@@ -52,7 +55,7 @@ namespace VTM
                 delta_frac += static_cast<int64_t>(1) << 32;
             }
 
-            m_sourceMetrics.latency =
+            source_metrics_.latency =
                 static_cast<float>(delta_secs) * 1000.0 +
                 (static_cast<float>(delta_frac) * 1000.0
                     / static_cast<float>((static_cast<uint64_t>(1) << 32)));
@@ -61,8 +64,7 @@ namespace VTM
 
             for (auto const& block : blocks)
             {
-                if (block.ssrc != m_ssrc)
-                    continue;
+                if (block.ssrc != ssrc_) continue;
 
                 LOG_DEBUG("Block Report:");
                 LOG_DEBUG("  Fraction Lost: " + std::to_string(block.fraction_lost));
@@ -73,19 +75,21 @@ namespace VTM
                 LOG_DEBUG("  Delay Since Last SR: " + std::to_string(block.delay_since_SR));
 
                 //m_sourceMetrics.lost_rate = static_cast<float>(block.fraction_lost) * 100.0f / 256.0f;
-                m_sourceMetrics.jitter_ts = block.jitter;
-                m_sourceMetrics.jitter_ms = static_cast<float>(block.jitter) / 8.0f;
+                source_metrics_.jitter_ts = block.jitter;
+                source_metrics_.jitter_ms = static_cast<float>(block.jitter) / kConversionFactor;
             }
 
             find_lost_rate(sr.packets_sent());
 
-            auto msg = FrontendComm::JsonMessageBuilder::qos_update(m_endpoints.rtp, m_belongToSession,
-                m_sourceMetrics.lost_rate, m_sourceMetrics.jitter_ms);
+            auto msg = FrontendComm::JsonMessageBuilder::qos_update(endpoints_.rtp, belong_to_session_,
+                source_metrics_.lost_rate, source_metrics_.jitter_ms);
             FrontendComm::FrontendBridge::get_instance().send(msg);
         }
 
         void Monitor::handle_rr_packets(const PacketParser::RtcpPacket& rr_packet)
         {
+            using namespace AudioTranscoding;
+
             auto rr_opt = rr_packet.reception_report();
             if (!rr_opt.has_value() || !rr_opt->flag())
             {
@@ -99,8 +103,7 @@ namespace VTM
 
             for (auto const& block : blocks)
             {
-                if (block.ssrc != m_ssrc)
-                    continue;
+                if (block.ssrc != ssrc_) continue;
 
                 LOG_DEBUG("Block Report:");
                 LOG_DEBUG("  Fraction Lost: " + std::to_string(block.fraction_lost));
@@ -110,13 +113,13 @@ namespace VTM
                 LOG_DEBUG("  Last SR Time: " + std::to_string(block.last_SR_time));
                 LOG_DEBUG("  Delay Since Last SR: " + std::to_string(block.delay_since_SR));
 
-                m_sourceMetrics.lost_rate = static_cast<float>(block.fraction_lost) * 100.0f / 256.0f;
-                m_sourceMetrics.jitter_ts = block.jitter;
-                m_sourceMetrics.jitter_ms = static_cast<float>(block.jitter) / 8.0f;
+                source_metrics_.lost_rate = static_cast<float>(block.fraction_lost) * 100.0f / 256.0f;
+                source_metrics_.jitter_ts = block.jitter;
+                source_metrics_.jitter_ms = static_cast<float>(block.jitter) / kConversionFactor;
             }
 
-            auto msg = FrontendComm::JsonMessageBuilder::qos_update(m_endpoints.rtp, m_belongToSession,
-                m_sourceMetrics.lost_rate, m_sourceMetrics.jitter_ms);
+            auto msg = FrontendComm::JsonMessageBuilder::qos_update(endpoints_.rtp, belong_to_session_,
+                source_metrics_.lost_rate, source_metrics_.jitter_ms);
             FrontendComm::FrontendBridge::get_instance().send(msg);
         }
 
@@ -134,27 +137,23 @@ namespace VTM
 
             for (auto const& block : sdes.blocks())
             {
-                if (block.ssrc != m_ssrc)
-                    continue;
+                if (block.ssrc != ssrc_) continue;
 
-                for (auto const& item : block.items) {
-                    if (item.type != PacketParser::SourceDescription::RTCP_SDES_CNAME)
-                        continue;
+                for (auto const& item : block.items)
+                {
+                    if (item.type != static_cast<uint8_t>(PacketParser::SourceDescription::SdesType::Cname)) continue;
 
                     std::string new_cname(item.data.begin(), item.data.end());
 
-                    if (m_cname.empty())
+                    if (cname_.empty()) cname_ = new_cname;
+                    else if (cname_ != new_cname)
                     {
-                        m_cname = new_cname;
-                    }
-                    else if (m_cname != new_cname)
-                    {
-                        LOG_INFO("CNAME for SSRC " + std::to_string(m_ssrc)
-                            + " changed from '" + m_cname
+                        LOG_INFO("CNAME for SSRC " + std::to_string(ssrc_)
+                            + " changed from '" + cname_
                             + "' to '" + new_cname + "'");
 
-                        std::string old = std::move(m_cname);
-                        m_cname = std::move(new_cname);
+                        std::string old = std::move(cname_);
+                        cname_ = std::move(new_cname);
                     }
                 }
             }
@@ -162,23 +161,24 @@ namespace VTM
 
         void Monitor::set_ssrc(uint32_t ssrc)
         {
-            m_ssrc = ssrc;
+            ssrc_ = ssrc;
         }
 
         void Monitor::update_receive_stats(size_t payload_size)
         {
-            m_commStats.bytes_received += payload_size;
-            m_commStats.packets_received++;
+            comm_stats_.bytes_received += payload_size;
+            comm_stats_.packets_received++;
         }
 
         void Monitor::update_sr_send_stats(uint32_t packets_sent, uint32_t octets_sent)
         {
-            m_commStats.sr_bytes_sent = octets_sent;
-            m_commStats.sr_packets_sent = packets_sent;
+            comm_stats_.sr_bytes_sent = octets_sent;
+            comm_stats_.sr_packets_sent = packets_sent;
         }
 
-		void Monitor::now_ntp(uint32_t& out_secs, uint32_t& out_frac)
+		void Monitor::now_ntp(uint32_t& out_secs, uint32_t& out_frac) noexcept
 		{
+            constexpr uint32_t kNtpUnixEpochOffset = 2208988800U; // NTP epoch starts 1900-01-01, UNIX epoch is 1970-01-01
             using namespace std::chrono;
             auto now = system_clock::now();
             auto since_unix = now.time_since_epoch();
@@ -186,26 +186,32 @@ namespace VTM
             uint64_t unix_secs = duration_cast<seconds>(since_unix).count();
             uint64_t unix_frac = duration_cast<nanoseconds>(since_unix - seconds(unix_secs)).count();
 
-            out_secs = static_cast<uint32_t>(unix_secs + NTP_UNIX_EPOCH_OFFSET);
+            out_secs = static_cast<uint32_t>(unix_secs + kNtpUnixEpochOffset);
  
             out_frac = static_cast<uint32_t>((unix_frac * (static_cast<uint64_t>(1) << 32)) / 1000000000ULL);
 		}
 
         void Monitor::find_lost_rate(uint32_t total_sent)
         {
+            // Reset to zero if nothing was sent
             if (total_sent == 0)
             {
-                m_sourceMetrics.lost_rate = 0.0f;
+                source_metrics_.lost_rate = 0.0f;
                 return;
             }
 
-            auto total_lost = total_sent - m_commStats.packets_received;
-            m_sourceMetrics.lost_rate = static_cast<float>(total_lost) / static_cast<float>(total_sent) * 100.0f;
+            // Use 64-bit to avoid overflow
+            const uint64_t received = comm_stats_.packets_received;
+            // Clamp so we never get a huge underflowed value
+            const uint64_t lost = (received > total_sent) ? 0 : (static_cast<uint64_t>(total_sent) - received);
+            // Compute percentage
+            source_metrics_.lost_rate = 100.0f * static_cast<float>(lost) / static_cast<float>(total_sent);
 
-            LOG_WARNING("Updated lost rate: " + std::to_string(m_sourceMetrics.lost_rate) + "% | "
-                "PacketsReceived=" + std::to_string(m_commStats.packets_received) +
-                " TotalSent=" + std::to_string(total_sent) +
-                " TotalLost=" + std::to_string(total_lost));
+            LOG_WARNING("Updated lost rate: "
+                + std::to_string(source_metrics_.lost_rate)
+                + "% | PacketsReceived=" + std::to_string(received)
+                + " TotalSent=" + std::to_string(total_sent)
+                + " TotalLost=" + std::to_string(lost));
         }
 	}
 }

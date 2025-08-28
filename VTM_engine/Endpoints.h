@@ -8,21 +8,17 @@ namespace VTM
 {
 	namespace AudioRelay
 	{
-        using namespace boost::asio::ip;
-
         struct Endpoints
         {
-            udp::endpoint rtp;
-            int listening_rtp;
-            udp::endpoint rtcp;
-            int listening_rtcp;
+            boost::asio::ip::udp::endpoint rtp;
+            boost::asio::ip::udp::endpoint rtcp;
 
             Endpoints() = default;
-            Endpoints(const RulesManager::SourceConfig& cfg)
-                :rtp(make_address(cfg.ip), cfg.rtp_port),
-                listening_rtp(cfg.expected_rtp_port),
-                rtcp(make_address(cfg.ip), cfg.rtcp_port),
-                listening_rtcp(cfg.expected_rtcp_port) {
+            Endpoints(const RulesManager::SourceConfig& config)
+                :rtp(boost::asio::ip::make_address(config.ip), config.rtp_port),
+                rtcp(boost::asio::ip::make_address(config.ip), config.rtcp_port)
+            {
+
             }
         };
 
@@ -30,22 +26,24 @@ namespace VTM
         {
             Endpoints A, B;
 
-            SessionEndpoints(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& cfg)
-                :A(cfg.first), B(cfg.second) {
+            SessionEndpoints(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& config_pair)
+                :A(config_pair.first), B(config_pair.second) 
+            {
+
             }
         };
 
         struct UdpEndpointHash
         {
-            size_t operator()(const udp::endpoint& ep) const noexcept
+            size_t operator()(const boost::asio::ip::udp::endpoint& endpoint) const noexcept
             {
-                return std::hash<std::string>()(ep.address().to_string()) ^ std::hash<uint16_t>()(ep.port());
+                return std::hash<std::string>()(endpoint.address().to_string()) ^ std::hash<uint16_t>()(endpoint.port());
             }
         };
 
         struct UdpEndpointEqual
         {
-            bool operator()(const udp::endpoint& lhs, const udp::endpoint& rhs) const noexcept
+            bool operator()(const boost::asio::ip::udp::endpoint& lhs, const boost::asio::ip::udp::endpoint& rhs) const noexcept
             {
                 return lhs.address() == rhs.address() && lhs.port() == rhs.port();
             }

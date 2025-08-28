@@ -4,97 +4,85 @@
 
 namespace VTM
 {
-	namespace packetHandler
+	namespace PacketHandler
 	{
 		PlcHandler::PlcHandler(uint32_t ssrc, std::string_view codec) 
 		{
-			m_header.version = PacketParser::RtpPacket::RTP_VERSION;
-			m_header.padding = 0;
-			m_header.extension = 0;
-			m_header.csrccount = 0;
-			m_header.marker = 0;
-			m_header.sequencenumber = 0;
-			m_header.timestamp = 0;
-			m_header.ssrc = ssrc;
+			header_.version = PacketParser::RtpPacket::kRtpVersion;
+			header_.padding = 0;
+			header_.extension = 0;
+			header_.csrc_count = 0;
+			header_.marker = 0;
+			header_.sequence_number = 0;
+			header_.timestamp = 0;
+			header_.ssrc = ssrc;
 
 			make_codec_parameters(codec);
 		}
 
 		std::shared_ptr<std::vector<uint8_t>> PlcHandler::get_packet(uint16_t sequence_number, uint32_t timestamp, uint32_t samples)
 		{
-			size_t payload_size = calculate_payload_size(samples);
+			const size_t payload_size = calculate_payload_size(samples);
 
-			m_header.sequencenumber = sequence_number;
-			m_header.timestamp = timestamp;
+			header_.sequence_number = sequence_number;
+			header_.timestamp = timestamp;
 
 			auto packet_ptr = std::make_shared<std::vector<uint8_t>>();
-			std::vector<uint8_t>& packet = *packet_ptr;
-			packet.reserve(PacketParser::RtpPacket::RTP_BASIC_HEADER_SIZE + payload_size);
+			auto& packet = *packet_ptr;
+			packet.reserve(PacketParser::RtpPacket::kRtpBasicHeaderSize + payload_size);
 
-            uint8_t byte0 = (m_header.version << 6) | (m_header.padding << 5) | (m_header.extension << 4) | (m_header.csrccount & 0x0F);
+            const uint8_t byte0 = (header_.version << 6) | (header_.padding << 5) | (header_.extension << 4) | (header_.csrc_count & 0x0F);
             packet.push_back(byte0);
 
-            uint8_t byte1 = (m_header.marker << 7) | (m_header.payloadtype & 0x7F);
+            const uint8_t byte1 = (header_.marker << 7) | (header_.payload_type & 0x7F);
             packet.push_back(byte1);
 
-            packet.push_back(static_cast<uint8_t>(m_header.sequencenumber >> 8));
-            packet.push_back(static_cast<uint8_t>(m_header.sequencenumber & 0xFF));
+            packet.push_back(static_cast<uint8_t>(header_.sequence_number >> 8));
+            packet.push_back(static_cast<uint8_t>(header_.sequence_number & 0xFF));
 
-            packet.push_back(static_cast<uint8_t>(m_header.timestamp >> 24));
-            packet.push_back(static_cast<uint8_t>((m_header.timestamp >> 16) & 0xFF));
-            packet.push_back(static_cast<uint8_t>((m_header.timestamp >> 8) & 0xFF));
-            packet.push_back(static_cast<uint8_t>(m_header.timestamp & 0xFF));
+            packet.push_back(static_cast<uint8_t>(header_.timestamp >> 24));
+            packet.push_back(static_cast<uint8_t>((header_.timestamp >> 16) & 0xFF));
+            packet.push_back(static_cast<uint8_t>((header_.timestamp >> 8) & 0xFF));
+            packet.push_back(static_cast<uint8_t>(header_.timestamp & 0xFF));
 
-            packet.push_back(static_cast<uint8_t>(m_header.ssrc >> 24));
-            packet.push_back(static_cast<uint8_t>((m_header.ssrc >> 16) & 0xFF));
-            packet.push_back(static_cast<uint8_t>((m_header.ssrc >> 8) & 0xFF));
-            packet.push_back(static_cast<uint8_t>(m_header.ssrc & 0xFF));
+            packet.push_back(static_cast<uint8_t>(header_.ssrc >> 24));
+            packet.push_back(static_cast<uint8_t>((header_.ssrc >> 16) & 0xFF));
+            packet.push_back(static_cast<uint8_t>((header_.ssrc >> 8) & 0xFF));
+            packet.push_back(static_cast<uint8_t>(header_.ssrc & 0xFF));
 
             packet.insert(packet.end(), payload_size, 0);
 
 			return packet_ptr;
 		}
 
-		void PlcHandler::set_ssrc(uint32_t ssrc)
+		void PlcHandler::set_ssrc(uint32_t ssrc) noexcept
 		{
-			m_header.ssrc = ssrc;
+			header_.ssrc = ssrc;
 		}
 
-		size_t PlcHandler::calculate_payload_size(uint32_t samples) const
+		size_t PlcHandler::calculate_payload_size(uint32_t samples) const noexcept
 		{
-			int conversion_factor = m_samplingRate / 1000;
-			int payload_in_ms = samples / conversion_factor;
-			size_t bits = (m_bitrate * static_cast<size_t>(payload_in_ms)) / 1000;
-			size_t bytes = bits / 8;
+			const int conversion_factor = sampling_rate_ / 1000;
+			const int payload_in_ms = samples / conversion_factor;
+			const size_t bits = (bitrate_ * static_cast<size_t>(payload_in_ms)) / 1000;
+			const size_t bytes = bits / 8;
 			return bytes;
 		}
 
-		void PlcHandler::make_codec_parameters(std::string_view codec)
+		void PlcHandler::make_codec_parameters(std::string_view codec) noexcept
 		{
-			std::cout << "Codec: " << codec;
-
 			if (codec == "G711_alaw")
 			{
-				m_bitrate = AudioTranscoding::G711Transcoder::get_bitrate();
-				m_samplingRate = AudioTranscoding::G711Transcoder::get_sampling_rate();
-				m_header.payloadtype = AudioTranscoding::G711Transcoder::get_payload_type();
+				bitrate_ = AudioTranscoding::G711Transcoder::bitrate();
+				sampling_rate_ = AudioTranscoding::G711Transcoder::sampling_rate();
+				header_.payload_type = AudioTranscoding::G711Transcoder::payload_type();
 			}
 			else if (codec == "Speex")
 			{
-				m_bitrate = AudioTranscoding::SpeexTranscoder::get_bitrate();
-				m_samplingRate = AudioTranscoding::SpeexTranscoder::get_sampling_rate();
-				m_header.payloadtype = AudioTranscoding::SpeexTranscoder::get_payload_type();
+				bitrate_ = AudioTranscoding::SpeexTranscoder::bitrate();
+				sampling_rate_ = AudioTranscoding::SpeexTranscoder::sampling_rate();
+				header_.payload_type = AudioTranscoding::SpeexTranscoder::payload_type();
 			}
-		}
-
-		std::ostream& operator<<(std::ostream& os, const PlcHandler& plc)
-		{
-			os << "PlcHandler {"
-				<< " SSRC: " << plc.m_header.ssrc
-				<< ", Bitrate: " << plc.m_bitrate << " bps"
-				<< ", Sampling Rate: " << plc.m_samplingRate << " Hz"
-				<< " }";
-			return os;
 		}
 	}
 }

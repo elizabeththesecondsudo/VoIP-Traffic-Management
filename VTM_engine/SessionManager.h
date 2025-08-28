@@ -7,6 +7,7 @@
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
+#include "PacketProtocol.h"
 
 
 namespace VTM
@@ -16,24 +17,21 @@ namespace VTM
         class SessionManager
         {
         public:
-            using SessionMap = std::unordered_map<udp::endpoint, std::shared_ptr<AudioSession>, UdpEndpointHash, UdpEndpointEqual>;
-            using SourceConfigPair = std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>;
+            SessionManager(boost::asio::io_context& io_context);
+            ~SessionManager() noexcept;
 
-            SessionManager(boost::asio::io_context&);
-            ~SessionManager();
-            bool is_exist(const udp::endpoint&, bool);
-            void route_rtp_packet(const udp::endpoint&, std::shared_ptr<std::vector<uint8_t>>);
-            void route_rtcp_packet(const udp::endpoint&, std::shared_ptr<std::vector<uint8_t>>);
+            bool ensure_session(const boost::asio::ip::udp::endpoint& endpoint, PacketProtocol protocol);
+            void dispatch_packet_to_session(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> packet, PacketProtocol protocol) const;
 
         private:
-            void cleanup_inactive_sessions();
+            void remove_inactive_sessions();
             void schedule_next_cleanup();
-            void create_session(const SourceConfigPair&);
+            void create_session(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& config);
 
-            SessionMap m_sessions;
-            boost::asio::io_context& m_ioContext;
-            boost::uuids::random_generator gen;
-            boost::asio::steady_timer m_cleanupTimer;
+            std::unordered_map<boost::asio::ip::udp::endpoint, std::shared_ptr<AudioSession>, UdpEndpointHash, UdpEndpointEqual> endpoint_to_session_;
+            boost::asio::io_context& io_context_;
+            boost::uuids::random_generator uuid_gen_;
+            boost::asio::steady_timer cleanup_timer_;
         };
     }
 }

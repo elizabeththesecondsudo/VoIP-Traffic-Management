@@ -6,25 +6,24 @@
 
 namespace VTM
 {
-	namespace packetHandler
+	namespace PacketHandler
 	{
 		class PlcHandler
 		{
 		public:
-			PlcHandler(uint32_t, std::string_view);
+			PlcHandler(uint32_t ssrc, std::string_view codec);
 			~PlcHandler() = default;
-			std::shared_ptr<std::vector<uint8_t>> get_packet(uint16_t, uint32_t, uint32_t);
-			void set_ssrc(uint32_t);
+
+			std::shared_ptr<std::vector<uint8_t>> get_packet(uint16_t sequence_number, uint32_t timestamp, uint32_t samples);
+			void set_ssrc(uint32_t ssrc) noexcept;
 			
-			friend std::ostream& operator<<(std::ostream& os, const PlcHandler& plc);
-
 		private:
-			size_t calculate_payload_size(uint32_t) const;
-			void make_codec_parameters(std::string_view);
+			size_t calculate_payload_size(uint32_t samples) const noexcept;
+			void make_codec_parameters(std::string_view codec) noexcept;
 
-			PacketParser::RtpPacket::RTPHeader m_header;
-			int m_bitrate = 0;
-			int m_samplingRate = 0;
+			PacketParser::RtpPacket::RtpHeader header_;
+			int bitrate_ = 0;
+			int sampling_rate_ = 0;
 		};
 	}
 }

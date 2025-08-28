@@ -4,41 +4,37 @@
 #include "Transcoder.h"
 #include <array>
 
-namespace VTM 
+namespace VTM
 {
 	namespace AudioTranscoding
 	{
 		class SpeexTranscoder :public Transcoder<SpeexTranscoder>
 		{
 		public:
-			using SpeexEncode = void*;
-			using SpeexDecode = void*;
-
-			static constexpr size_t FRAME_SIZE = 160;
+			static constexpr size_t kFrameSize = 160;
 
 			SpeexTranscoder();
-			~SpeexTranscoder();
-			SpeexTranscoder(const SpeexTranscoder&);
-			SpeexTranscoder(SpeexTranscoder&&) noexcept;
-			SpeexTranscoder& operator=(const SpeexTranscoder&);
-			SpeexTranscoder& operator=(SpeexTranscoder&&) noexcept;
+			~SpeexTranscoder() noexcept;
+			SpeexTranscoder(const SpeexTranscoder& other) = delete;
+			SpeexTranscoder(SpeexTranscoder&& other) noexcept;
+			SpeexTranscoder& operator=(const SpeexTranscoder& other) = delete;
+			SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept;
 
-			void compress(std::vector<uint8_t>&, const std::vector<int16_t>&);
-			void decompress(const std::vector<uint8_t>&, std::vector<int16_t>&);
+			void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
+			void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
 
-			static uint8_t get_payload_type();
-			static int get_bitrate();
-			static int get_sampling_rate();
+			static uint8_t payload_type();
+			static int bitrate();
+			static int sampling_rate();
 
 		private:
 			void initialize();
-			void cleanup();
-			void copy_speex_bits(SpeexBits&, const SpeexBits&);
+			void cleanup() noexcept;
 
-			SpeexEncode m_encodeState = nullptr; 
-			SpeexDecode m_decodeState = nullptr;
-			SpeexBits m_encodeBits; 
-			SpeexBits m_decodeBits;
+			void* encoder_state_ = nullptr;
+			void* decoder_state_ = nullptr;
+			SpeexBits encoder_bits_;
+			SpeexBits decoder_bits_;
 		};
 	}
 }
