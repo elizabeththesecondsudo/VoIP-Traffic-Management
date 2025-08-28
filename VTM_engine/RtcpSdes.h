@@ -42,7 +42,7 @@ namespace VTM
             SourceDescription(std::span<const uint8_t> buffer, uint32_t count);
             ~SourceDescription() noexcept = default;
 
-            const std::vector<SdesBlock>& blocks() const { return blocks_; }
+            const std::vector<SdesBlock>& blocks() const noexcept { return blocks_; }
 
             friend std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes);
 
