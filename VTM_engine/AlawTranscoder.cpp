@@ -10,11 +10,9 @@ namespace VTM
         std::array<uint8_t, 65536> AlawTranscoder::linear_to_alaw_lut_;
         std::array<uint16_t, 256> AlawTranscoder::alaw_to_linear_lut_;
 
-        static std::once_flag alaw_init_flag;
-
         void AlawTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
-            std::call_once(alaw_init_flag, initialize_alaw_lookup_tables);
+            initialize_alaw_lookup_tables();
 
             encoded_audio.resize(linear_pcm_audio.size());
             std::transform
@@ -30,7 +28,7 @@ namespace VTM
 
         void AlawTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
-            std::call_once(alaw_init_flag, initialize_alaw_lookup_tables);
+            initialize_alaw_lookup_tables();
 
             linear_pcm_audio.resize(encoded_audio.size());
             std::transform
@@ -147,8 +145,12 @@ namespace VTM
 
         void AlawTranscoder::initialize_alaw_lookup_tables() noexcept
         {
-            build_linear_to_alaw_lut();
-            build_alaw_to_linear_lut();
+            static std::once_flag alaw_init_flag;
+            std::call_once(alaw_init_flag, []()
+            {
+                build_linear_to_alaw_lut();
+                build_alaw_to_linear_lut();             
+            });
         }
     }
 }
