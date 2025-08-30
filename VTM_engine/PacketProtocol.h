@@ -1,6 +1,8 @@
 #ifndef PACKET_PROTOCOL_H
 #define PACKET_PROTOCOL_H
 
+#include <string_view>
+
 namespace VTM
 {
     namespace AudioRelay
@@ -12,16 +14,15 @@ namespace VTM
             WebSocket
         };
 
-        inline std::string protocol_name(PacketProtocol protocol)  
+        inline std::string_view protocol_name(PacketProtocol protocol)  
         {
             switch (protocol)
             {
-            case PacketProtocol::RTP:  return "RTP";
-            case PacketProtocol::RTCP: return "RTCP";
-            case PacketProtocol::WebSocket: return "WebSocket";
+            case PacketProtocol::RTP: return "RTP"; break;
+            case PacketProtocol::RTCP: return "RTCP"; break;
+            case PacketProtocol::WebSocket: return "WebSocket"; break;
+            default: return "Unknown"; break;
             }
-
-            return {};
         }
     }
 }

@@ -1,4 +1,4 @@
-#include "G711Transcoder.h"
+#include "AlawTranscoder.h"
 #include <algorithm>
 #include <mutex>
 #include "Codec.h"
@@ -7,11 +7,15 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        std::array<uint8_t, 65536> G711Transcoder::linear_to_alaw_lut_;
-        std::array<uint16_t, 256> G711Transcoder::alaw_to_linear_lut_;
+        std::array<uint8_t, 65536> AlawTranscoder::linear_to_alaw_lut_;
+        std::array<uint16_t, 256> AlawTranscoder::alaw_to_linear_lut_;
 
-        void G711Transcoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
+        static std::once_flag alaw_init_flag;
+
+        void AlawTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
+            std::call_once(alaw_init_flag, initialize_alaw_lookup_tables);
+
             encoded_audio.resize(linear_pcm_audio.size());
             std::transform
             (
@@ -24,8 +28,10 @@ namespace VTM
             );
         }
 
-        void G711Transcoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+        void AlawTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
+            std::call_once(alaw_init_flag, initialize_alaw_lookup_tables);
+
             linear_pcm_audio.resize(encoded_audio.size());
             std::transform
             (
@@ -37,22 +43,27 @@ namespace VTM
             );
         }
 
-        uint8_t G711Transcoder::payload_type()
+        uint8_t AlawTranscoder::payload_type()
         {
-            return static_cast<uint8_t>(PayloadType::G711_alaw);
+            return static_cast<uint8_t>(PayloadType::Alaw);
         }
 
-        int G711Transcoder::bitrate()
+        int AlawTranscoder::bitrate()
         {
-            return static_cast<int>(Bitrate::G711_alaw);
+            return static_cast<int>(Bitrate::Alaw);
         }
 
-        int G711Transcoder::sampling_rate()
+        int AlawTranscoder::sampling_rate()
         {
             return kSampleRate;
         }
 
-        uint8_t G711Transcoder::linear_to_alaw(int16_t pcm_value) noexcept
+        std::string_view AlawTranscoder::name()
+        {
+            return "Alaw";
+        }
+
+        uint8_t AlawTranscoder::linear_to_alaw(int16_t pcm_value) noexcept
         {
             uint8_t alaw_value;
             int16_t sign_mask;
@@ -93,7 +104,7 @@ namespace VTM
             return alaw_value;
         }
 
-        int16_t G711Transcoder::alaw_to_linear(uint8_t alaw_value) noexcept
+        int16_t AlawTranscoder::alaw_to_linear(uint8_t alaw_value) noexcept
         {
             // Undo bit toggle to restore true sign and magnitude pattern
             alaw_value ^= 0x55;
@@ -118,7 +129,7 @@ namespace VTM
             return pcm_value;
         }
 
-        void G711Transcoder::build_linear_to_alaw_lut() noexcept
+        void AlawTranscoder::build_linear_to_alaw_lut() noexcept
         {
             for (size_t i = 0; i < linear_to_alaw_lut_.size(); ++i)
             {
@@ -126,7 +137,7 @@ namespace VTM
             }
         }
 
-        void G711Transcoder::build_alaw_to_linear_lut() noexcept
+        void AlawTranscoder::build_alaw_to_linear_lut() noexcept
         {
             for (size_t i = 0; i < alaw_to_linear_lut_.size(); ++i)
             {
@@ -134,14 +145,10 @@ namespace VTM
             }
         }
 
-        void G711Transcoder::initialize_alaw_lookup_tables() noexcept
+        void AlawTranscoder::initialize_alaw_lookup_tables() noexcept
         {
-            static std::once_flag init_flag;
-            std::call_once(init_flag, []()
-                {
-                    build_linear_to_alaw_lut();
-                    build_alaw_to_linear_lut();
-                });
+            build_linear_to_alaw_lut();
+            build_alaw_to_linear_lut();
         }
     }
 }

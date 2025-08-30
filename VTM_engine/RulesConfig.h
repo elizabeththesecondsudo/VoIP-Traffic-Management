@@ -8,6 +8,7 @@
 #include <unordered_set>
 #include "PacketProtocol.h"
 #include "RulesValidator.h"   
+#include "Codec.h"
 
 namespace VTM 
 {
@@ -44,11 +45,9 @@ namespace VTM
             T get_value(const std::string& key) const { return rules_tree_.get<T>(key); }
 
             uint16_t get_port(AudioRelay::PacketProtocol protocol) const;
-            bool is_g711_codec_present() const;
-            bool is_speex_codec_present() const;
             size_t find_biggest_mtu() const;
             std::optional<std::pair<SourceConfig, SourceConfig>> find_session_config(const boost::asio::ip::udp::endpoint& endpoint, AudioRelay::PacketProtocol protocol) const;
-
+            bool is_codec_present(AudioTranscoding::PayloadType payload_type) const;
             const Validation::NetworkingPorts& listen_ports() const { return listen_ports_; }
 
         private:
@@ -56,7 +55,6 @@ namespace VTM
 
             void validate_configuration_file();
             void initialize_codec_config() const;
-            bool is_codec_present(std::string_view codec) const;
 
             PropertyTree rules_tree_;
             Validation::NetworkingPorts listen_ports_{}; 

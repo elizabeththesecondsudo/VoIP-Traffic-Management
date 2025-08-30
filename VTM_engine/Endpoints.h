@@ -1,5 +1,6 @@
 #ifndef ENDPOINTS_H
 #define ENDPOINTS_H
+
 #include <iostream>
 #include <boost/asio.hpp>
 #include "RulesConfig.h"

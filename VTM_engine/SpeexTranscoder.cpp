@@ -113,17 +113,22 @@ namespace VTM
 
 		uint8_t SpeexTranscoder::payload_type()
 		{
-			return static_cast<uint8_t>(PayloadType::Speex_nb);
+			return static_cast<uint8_t>(PayloadType::Speex);
 		}
 
 		int SpeexTranscoder::bitrate()
 		{
-			return static_cast<int>(Bitrate::Speex_nb);
+			return static_cast<int>(Bitrate::Speex);
 		}
 
 		int SpeexTranscoder::sampling_rate()
 		{
 			return kSampleRate;
+		}
+
+		std::string_view SpeexTranscoder::name()
+		{
+			return "Speex";
 		}
 
 		void SpeexTranscoder::initialize()

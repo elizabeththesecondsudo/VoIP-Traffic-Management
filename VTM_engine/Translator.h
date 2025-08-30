@@ -1,8 +1,10 @@
 #ifndef TRANSLATOR_H
 #define TRANSLATOR_H
+
 #include <variant>
-#include "G711Transcoder.h"
+#include "AlawTranscoder.h"
 #include "SpeexTranscoder.h"
+#include "OpusTranscoder.h"
 #include "RulesConfig.h"
 #include "Rtp.h"
 #include "RtcpCompoundPacket.h"
@@ -15,6 +17,8 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
+        using CodecVariant = std::variant<std::monostate, AlawTranscoder, SpeexTranscoder, OpusTranscoder>;
+
         class Translator
         {
         public:
@@ -28,7 +32,7 @@ namespace VTM
                 TxCounters A, B;
             };
 
-            Translator(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& cfg_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id);
+            Translator(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& config_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id);
             ~Translator() noexcept = default;
 
             void transcode(std::shared_ptr<std::vector<uint8_t>> packet, std::unique_ptr<PacketParser::RtpPacket> rtp_obj, const boost::asio::ip::udp::endpoint& from_endpoint);
@@ -37,14 +41,14 @@ namespace VTM
             static void set_sender(AudioRelay::AudioSender* send);
 
         private:
-            static std::variant<G711Transcoder, SpeexTranscoder> make_transcoder_for(const RulesManager::SourceConfig& config);
-            void transcode_and_forward(std::vector<uint8_t>& packet, std::unique_ptr<PacketParser::RtpPacket> rtp, std::variant<G711Transcoder, SpeexTranscoder>& from_codec, std::variant<G711Transcoder, SpeexTranscoder>& to_codec, TxCounters& counters);
+            static CodecVariant make_transcoder_for(const RulesManager::SourceConfig& config);
+            void transcode_and_forward(std::vector<uint8_t>& packet, std::unique_ptr<PacketParser::RtpPacket> rtp, CodecVariant& from_codec, CodecVariant& to_codec, TxCounters& counters);
             void update_payload_type(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept;
             static void send_rtp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
             static void send_rtcp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
 
-            std::variant<G711Transcoder, SpeexTranscoder> codec_a_to_b_;
-            std::variant<G711Transcoder, SpeexTranscoder> codec_b_to_a_;
+            CodecVariant codec_a_to_b_;
+            CodecVariant codec_b_to_a_;
             const AudioRelay::SessionEndpoints session_endpoints_;
             SessionTxCounters tx_counters_;
             std::vector<int16_t> pcm_buffer_a_to_b_;

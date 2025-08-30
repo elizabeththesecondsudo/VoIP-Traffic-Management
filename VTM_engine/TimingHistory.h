@@ -1,5 +1,6 @@
 #ifndef TIMING_BUFFER_H
 #define TIMING_BUFFER_H
+
 #include <deque>
 
 namespace VTM

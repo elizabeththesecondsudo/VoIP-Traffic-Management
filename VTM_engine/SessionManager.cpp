@@ -52,7 +52,11 @@ namespace VTM
             {
                 const auto& session = session_it->second;
                 LOG_DEBUG("packet routed from: " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
-                session->process_stream(endpoint, packet, protocol);
+                switch (protocol)
+                {
+                case PacketProtocol::RTP: session->process_rtp_stream(endpoint, packet); break;
+                case PacketProtocol::RTCP: session->process_rtcp_stream(endpoint, packet); break;
+                }
             }
         }
 

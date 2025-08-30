@@ -173,7 +173,7 @@ namespace VTM
             if (total_count == 0) return 0;
 
             /* Compute cost for one lost packet */
-            float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count;
+            const float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count;
 
             std::array<size_t, DelayHistogram::kTimingHistoryCount> positions = { 0 };
             int best_delay = 0;

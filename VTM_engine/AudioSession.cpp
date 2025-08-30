@@ -18,16 +18,6 @@ namespace VTM
             FrontendComm::FrontendBridge::get_instance().send(msg);
         }
 
-        void AudioSession::process_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet, PacketProtocol protocol)
-        {
-            switch (protocol)
-            {
-            case PacketProtocol::RTP: process_rtp_stream(endpoint, raw_packet); break;
-            case PacketProtocol::RTCP: process_rtcp_stream(endpoint, raw_packet); break;
-            default: break;
-            }
-        }
-
         void AudioSession::process_rtp_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
         {
             auto rtp_packet = std::make_unique<PacketParser::RtpPacket>(*raw_packet);

@@ -5,20 +5,33 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
+        constexpr inline int kSampleRate = 8000;
+        constexpr inline int kConversionFactor = kSampleRate / 1000;
+
         enum class PayloadType
         {
-            G711_alaw = 8,
-            Speex_nb = 97
+            Alaw = 8,
+            Speex = 97,
+            Opus = 114
         };
 
         enum class Bitrate
         {
-            G711_alaw = 64000,
-            Speex_nb = 15000
+            Alaw = 64000,
+            Speex = 15000,
+            Opus = 16000
         };
 
-        constexpr inline int kSampleRate = 8000;
-        constexpr inline int kConversionFactor = kSampleRate / 1000;
+        inline std::string_view codec_name(PayloadType pt)
+        {
+            switch (pt)
+            {
+            case PayloadType::Alaw: return "Alaw"; break;
+            case PayloadType::Speex: return "Speex"; break;
+            case PayloadType::Opus:  return "Opus"; break;
+            default: return "Unknown"; break;
+            }
+        }
     }
 }
 

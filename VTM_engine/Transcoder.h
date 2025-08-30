@@ -1,7 +1,9 @@
 #ifndef TRANSCODER_H
 #define TRANSCODER_H
+
 #include <vector>
 #include <span>
+#include <string_view>
 
 namespace VTM
 {
@@ -34,6 +36,11 @@ namespace VTM
             static int sampling_rate()
             {
                 return CodecTranscoder::sampling_rate();
+            }
+
+            static std::string_view name()
+            {
+                return CodecTranscoder::name();
             }
 
         protected:

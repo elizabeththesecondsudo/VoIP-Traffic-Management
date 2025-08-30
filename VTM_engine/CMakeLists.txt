@@ -23,18 +23,23 @@ find_package(Boost 1.85.0 REQUIRED COMPONENTS
     json
 )
 
+set(OPUS_INCLUDE_DIR "C:/Users/ofek/Downloads/opus-1.5.2/opus-1.5.2/include")
+set(OPUS_LIB_DIR "C:/Users/ofek/Downloads/opus-1.5.2/opus-1.5.2/build/Release")
+
 set(SPEEX_INCLUDE_DIRS "C:/Users/ofek/Downloads/speex-Speex-1.2.1/speex-Speex-1.2.1/include")
 #set(SPEEX_LIBRARIES "C:/Users/ofek/Downloads/speex-Speex-1.2.1/speex-Speex-1.2.1/win32/VS2008/Debug")
 
 link_directories("C:/Users/ofek/Downloads/speex-Speex-1.2.1/speex-Speex-1.2.1/win32/VS2008/x64/Debug")
 
 # Add source to this project's executable
-add_executable(test_cmake "main.cpp" "Rtp.h" "Rtp.cpp" "RulesConfig.h" "RulesConfig.cpp" "RtcpCompoundPacket.h" "RtcpCompoundPacket.cpp" "Transcoder.h"  "G711Transcoder.h" "G711Transcoder.cpp" "SpeexTranscoder.h" "SpeexTranscoder.cpp"     "JitterBuffer.h" "JitterBuffer.cpp"   "Logger.h" "Logger.cpp" "AudioSource.h" "AudioSource.cpp" "AudioSession.h" "AudioSession.cpp"   "RulesValidator.h" "RulesValidator.cpp" "RtcpPacket.h" "RtcpPacket.cpp"    "RtcpApp.h" "RtcpApp.cpp" "RtcpBye.h" "RtcpBye.cpp"   "RtcpSenderReport.h"  "RtcpReceptionReport.h" "RtcpReceptionReport.cpp" "RtcpSdes.h" "RtcpSdes.cpp"   "RtcpTypeBase.h"   "Translator.h" "Translator.cpp" "SessionManager.h" "SessionManager.cpp" "TimingHistory.h" "TimingHistory.cpp"       "PlcHandler.h" "PlcHandler.cpp"            "RtpUtilities.h" "RtpUtilities.cpp"   "AudioListener.h" "AudioListener.cpp" "AudioSender.h" "AudioSender.cpp"   "FrontendBridge.h" "FrontendBridge.cpp" "JsonMessageBuilder.h" "JsonMessageBuilder.cpp"      "Endpoints.h" "Monitor.h" "Monitor.cpp"  "DelayHistogram.h" "DelayHistogram.cpp" "Utils.h" "RtcpSenderReport.cpp" "Utils.cpp"     "PacketProtocol.h" "SocketRegistry.h" "SocketRegistry.cpp" "Typedefs.h"  "Codec.h" "RtcpTypeBase.cpp")
+add_executable(test_cmake "main.cpp" "Rtp.h" "Rtp.cpp" "RulesConfig.h" "RulesConfig.cpp" "RtcpCompoundPacket.h" "RtcpCompoundPacket.cpp" "Transcoder.h"  "AlawTranscoder.h" "AlawTranscoder.cpp" "SpeexTranscoder.h" "SpeexTranscoder.cpp"     "JitterBuffer.h" "JitterBuffer.cpp"   "Logger.h" "Logger.cpp" "AudioSource.h" "AudioSource.cpp" "AudioSession.h" "AudioSession.cpp"   "RulesValidator.h" "RulesValidator.cpp" "RtcpPacket.h" "RtcpPacket.cpp"    "RtcpApp.h" "RtcpApp.cpp" "RtcpBye.h" "RtcpBye.cpp"   "RtcpSenderReport.h"  "RtcpReceptionReport.h" "RtcpReceptionReport.cpp" "RtcpSdes.h" "RtcpSdes.cpp"   "RtcpTypeBase.h"   "Translator.h" "Translator.cpp" "SessionManager.h" "SessionManager.cpp" "TimingHistory.h" "TimingHistory.cpp"       "PlcHandler.h" "PlcHandler.cpp"            "RtpUtilities.h" "RtpUtilities.cpp"   "AudioListener.h" "AudioListener.cpp" "AudioSender.h" "AudioSender.cpp"   "FrontendBridge.h" "FrontendBridge.cpp" "JsonMessageBuilder.h" "JsonMessageBuilder.cpp"      "Endpoints.h" "Monitor.h" "Monitor.cpp"  "DelayHistogram.h" "DelayHistogram.cpp" "Utils.h" "RtcpSenderReport.cpp" "Utils.cpp"     "PacketProtocol.h" "SocketRegistry.h" "SocketRegistry.cpp" "Typedefs.h"  "Codec.h" "RtcpTypeBase.cpp" "OpusTranscoder.h" "OpusTranscoder.cpp")
 
 # Link libraries that require linking
-target_link_libraries(test_cmake PRIVATE ${Boost_LIBRARIES} libspeex.lib Boost::log Boost::log_setup Boost::filesystem Boost::thread Boost::system Boost::json)
+target_link_libraries(test_cmake PRIVATE ${Boost_LIBRARIES} libspeex.lib Boost::log Boost::log_setup Boost::filesystem Boost::thread Boost::system Boost::json opus)
+
+target_link_directories(test_cmake PRIVATE ${OPUS_LIB_DIR})
 
 # Include Boost headers
-target_include_directories(test_cmake PRIVATE ${Boost_INCLUDE_DIRS} ${SPEEX_INCLUDE_DIRS})
+target_include_directories(test_cmake PRIVATE ${Boost_INCLUDE_DIRS} ${SPEEX_INCLUDE_DIRS} ${OPUS_INCLUDE_DIR})
 
 configure_file(${CMAKE_SOURCE_DIR}/Rules.ini ${CMAKE_BINARY_DIR}/Rules.ini COPYONLY)

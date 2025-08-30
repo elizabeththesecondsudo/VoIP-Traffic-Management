@@ -1,6 +1,5 @@
 #include "RulesConfig.h"
-#include "G711Transcoder.h"
-#include "SpeexTranscoder.h"
+#include "AlawTranscoder.h"
 #include <boost/property_tree/ini_parser.hpp>
 #include <sstream>
 #include "Typedefs.h"
@@ -37,9 +36,11 @@ namespace VTM
             if (!errors.empty()) 
             {
                 std::ostringstream oss;
-                oss << "Configuration file contains " << errors.size() << " problem"
-                    << (errors.size() == 1 ? "" : "s") << ":\n";
-                for (const auto& e : errors) oss << "\t" << e << '\n';
+                oss << "Configuration file contains " << errors.size() << " problem" << (errors.size() == 1 ? "" : "s") << ":\n";
+                for (const auto& error : errors)
+                {
+                    oss << "\t" << error << '\n';
+                }
                 throw Validation::ConfigError(oss.str());
             }
         }
@@ -54,25 +55,17 @@ namespace VTM
         {
             switch (protocol) 
             {
-            case AudioRelay::PacketProtocol::RTP: return listen_ports_.rtp_port;
-            case AudioRelay::PacketProtocol::RTCP: return listen_ports_.rtcp_port;
-            case AudioRelay::PacketProtocol::WebSocket: return listen_ports_.frontend_port;
+            case AudioRelay::PacketProtocol::RTP: return listen_ports_.rtp_port; break;
+            case AudioRelay::PacketProtocol::RTCP: return listen_ports_.rtcp_port; break;
+            case AudioRelay::PacketProtocol::WebSocket: return listen_ports_.frontend_port; break;
+            default: return {}; break;
             }
-            return {}; 
         }
 
-        bool RulesManager::is_g711_codec_present() const 
+        bool RulesManager::is_codec_present(AudioTranscoding::PayloadType payload_type) const
         {
-            return is_codec_present("G711_alaw");
-        }
+            auto codec = AudioTranscoding::codec_name(payload_type);
 
-        bool RulesManager::is_speex_codec_present() const 
-        {
-            return is_codec_present("Speex");
-        }
-
-        bool RulesManager::is_codec_present(std::string_view codec) const 
-        {
             for (const auto& [name, node] : rules_tree_) 
             {
                 if (!std::string_view(name).starts_with("session")) continue;
@@ -89,7 +82,8 @@ namespace VTM
 
         void RulesManager::initialize_codec_config() const 
         {
-            if (is_g711_codec_present()) AudioTranscoding::G711Transcoder::initialize_alaw_lookup_tables();
+            using namespace AudioTranscoding;
+            if (is_codec_present(PayloadType::Alaw)) AlawTranscoder::initialize_alaw_lookup_tables();
         }
 
         size_t RulesManager::find_biggest_mtu() const 

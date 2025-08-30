@@ -1,5 +1,6 @@
 #ifndef G711_TRANSCODER_H
 #define G711_TRANSCODER_H
+
 #include "Transcoder.h"
 #include <array>
 
@@ -7,7 +8,7 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        class G711Transcoder : public Transcoder<G711Transcoder>
+        class AlawTranscoder : public Transcoder<AlawTranscoder>
         {
         public:
             static constexpr int16_t kSegShift = 4;
@@ -17,8 +18,8 @@ namespace VTM
             static constexpr std::array<int16_t, 8> kSegmentThresholds =
             { 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF };
 
-            G711Transcoder() noexcept = default;
-            ~G711Transcoder() noexcept = default;
+            AlawTranscoder() noexcept = default;
+            ~AlawTranscoder() noexcept = default;
 
             void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
             void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
@@ -27,6 +28,7 @@ namespace VTM
             static uint8_t payload_type();
             static int bitrate();
             static int sampling_rate();
+            static std::string_view name();
 
         private:
             static uint8_t linear_to_alaw(int16_t pcm_value) noexcept;

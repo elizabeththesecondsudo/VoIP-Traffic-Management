@@ -1,5 +1,6 @@
 #ifndef SESSION_MANAGER_H
 #define SESSION_MANAGER_H
+
 #include <unordered_map>
 #include <memory>
 #include "AudioSession.h"
@@ -8,7 +9,6 @@
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include "PacketProtocol.h"
-
 
 namespace VTM
 {

@@ -22,7 +22,7 @@ namespace VTM
 
             if (!socket) 
             {
-                LOG_ERROR("No socket available for protocol " + protocol_name(protocol));
+                LOG_ERROR("No socket available for protocol " + std::string(protocol_name(protocol)));
                 return;
             }
 
@@ -43,7 +43,7 @@ namespace VTM
 
                     if (error)
                     {
-                        LOG_ERROR(protocol_name(protocol) + " receive error: " + error.message());
+                        LOG_ERROR(std::string(protocol_name(protocol)) + " receive error: " + error.message());
                         return;
                     }
 
@@ -52,7 +52,7 @@ namespace VTM
                     const auto& endpoint = (protocol == PacketProtocol::RTP) ? rtp_remote_endpoint_
                         : rtcp_remote_endpoint_;
 
-                    LOG_DEBUG("Received " + protocol_name(protocol) + " packet of " +
+                    LOG_DEBUG("Received " + std::string(protocol_name(protocol)) + " packet of " +
                         std::to_string(bytes_transferred) + " bytes from " +
                         endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
 
@@ -62,7 +62,7 @@ namespace VTM
                     }
                     else 
                     {
-                        LOG_WARNING(protocol_name(protocol) + " packet from unknown source: " +
+                        LOG_WARNING(std::string(protocol_name(protocol)) + " packet from unknown source: " +
                             endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
                     }
                 });

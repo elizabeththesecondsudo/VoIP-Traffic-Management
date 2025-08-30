@@ -1,6 +1,7 @@
 #include "PlcHandler.h"
 #include "SpeexTranscoder.h"
-#include "G711Transcoder.h"
+#include "AlawTranscoder.h"
+#include "OpusTranscoder.h"
 
 namespace VTM
 {
@@ -71,17 +72,23 @@ namespace VTM
 
 		void PlcHandler::make_codec_parameters(std::string_view codec) noexcept
 		{
-			if (codec == "G711_alaw")
+			if (codec == "Alaw")
 			{
-				bitrate_ = AudioTranscoding::G711Transcoder::bitrate();
-				sampling_rate_ = AudioTranscoding::G711Transcoder::sampling_rate();
-				header_.payload_type = AudioTranscoding::G711Transcoder::payload_type();
+				bitrate_ = AudioTranscoding::AlawTranscoder::bitrate();
+				sampling_rate_ = AudioTranscoding::AlawTranscoder::sampling_rate();
+				header_.payload_type = AudioTranscoding::AlawTranscoder::payload_type();
 			}
 			else if (codec == "Speex")
 			{
 				bitrate_ = AudioTranscoding::SpeexTranscoder::bitrate();
 				sampling_rate_ = AudioTranscoding::SpeexTranscoder::sampling_rate();
 				header_.payload_type = AudioTranscoding::SpeexTranscoder::payload_type();
+			}
+			else if (codec == "Opus")
+			{
+				bitrate_ = AudioTranscoding::OpusTranscoder::bitrate();
+				sampling_rate_ = AudioTranscoding::OpusTranscoder::sampling_rate();
+				header_.payload_type = AudioTranscoding::OpusTranscoder::payload_type();
 			}
 		}
 	}

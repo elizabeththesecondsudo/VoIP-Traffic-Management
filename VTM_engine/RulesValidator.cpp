@@ -76,7 +76,7 @@ namespace VTM
 
                 void validate_codec(std::string_view section_name, const PropertyTree& section, const std::string& suffix, std::vector<std::string>* errors)
                 {
-                    static const std::unordered_set<std::string> supported { "Speex", "G711_alaw" };
+                    static const std::unordered_set<std::string> supported { "Speex", "Alaw", "Opus"};
                     const std::string key = "Codec" + suffix;
                     const auto codec_opt = section.get_optional<std::string>(key);
                     if (!codec_opt) add_or_throw(errors, std::string(section_name) + ": " + key + " is missing");

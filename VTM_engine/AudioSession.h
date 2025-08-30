@@ -21,15 +21,14 @@ namespace VTM
             AudioSession(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& session_config, boost::asio::io_context& io_context, boost::uuids::uuid id);
             ~AudioSession() noexcept = default;
 
-            void process_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet, PacketProtocol protocol);
+            void process_rtp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
+            void process_rtcp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
 
             boost::uuids::uuid session_id() const noexcept { return session_id_; }
             const SessionEndpoints& session_endpoints() const noexcept { return session_endpoints_; }
             bool is_active() const noexcept { return is_active_; }
 
         private:
-            void process_rtp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
-            void process_rtcp_stream(const boost::asio::ip::udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet);
             std::pair<const RulesManager::SourceConfig*, const Endpoints*> resolve_rtp_config(const boost::asio::ip::udp::endpoint& endpoint, size_t packet_size) const;
             AudioSource* get_or_create_source(uint32_t ssrc, const RulesManager::SourceConfig& config, const Endpoints& endpoints);
             std::optional<uint32_t> extract_rtcp_ssrc(const PacketParser::RtcpPacket& packet) const;

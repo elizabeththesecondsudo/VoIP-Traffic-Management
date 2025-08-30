@@ -7,8 +7,6 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        using CodecVariant = std::variant<G711Transcoder, SpeexTranscoder>;
-
         AudioRelay::AudioSender* Translator::sender_ = nullptr;
 
         Translator::Translator(const SourceConfigPair& config_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id)
@@ -20,6 +18,8 @@ namespace VTM
             if (config_a.codec == config_b.codec)
             {
                 transcoding_enabled_ = false;
+                codec_a_to_b_ = std::monostate{};
+                codec_b_to_a_ = std::monostate{};
                 return;
             }
 
@@ -32,9 +32,10 @@ namespace VTM
 
         CodecVariant Translator::make_transcoder_for(const RulesManager::SourceConfig& config)
         {
-            if (config.codec == "G711_alaw") return G711Transcoder();
-            else if(config.codec == "Speex") return SpeexTranscoder();
-            else return {};
+            if (config.codec == "Alaw") return AlawTranscoder();
+            else if (config.codec == "Speex") return SpeexTranscoder();
+            else if (config.codec == "Opus") return OpusTranscoder();
+            else throw std::invalid_argument("Unsupported codec: " + config.codec);
         }
 
         void Translator::transcode(std::shared_ptr<std::vector<uint8_t>> packet, std::unique_ptr<PacketParser::RtpPacket> rtp_obj, const udp::endpoint& from_endpoint)
@@ -81,9 +82,34 @@ namespace VTM
             auto end = packet.end() - rtp->number_of_padding_bytes();
             std::vector<uint8_t> raw_payload(start, end);
 
-            std::visit([&](auto& codec) -> void { codec.decode(raw_payload, active_pcm_buffer); }, from_codec);
-            std::visit([&](auto& codec) -> void { codec.encode(raw_payload, active_pcm_buffer); }, to_codec);
-            const uint8_t new_payload_type = std::visit([&](auto& codec) -> uint8_t { return codec.payload_type();}, to_codec);
+            std::visit([&](auto& from) 
+            {
+                using T = std::decay_t<decltype(from)>;
+                if constexpr (!std::is_same_v<T, std::monostate>) from.decode(raw_payload, active_pcm_buffer);
+                else LOG_WARNING("decode() called on monostate codec");
+            }, from_codec);
+
+            std::visit([&](auto& to) 
+            {
+                using T = std::decay_t<decltype(to)>;
+                if constexpr (!std::is_same_v<T, std::monostate>) to.encode(raw_payload, active_pcm_buffer);
+                else 
+                {
+                    LOG_WARNING("encode() called on monostate codec");
+                    raw_payload.clear();
+                }
+            }, to_codec);
+
+            const uint8_t new_payload_type = std::visit([&](auto& codec) -> uint8_t 
+            {
+                using T = std::decay_t<decltype(codec)>;
+                if constexpr (!std::is_same_v<T, std::monostate>) return codec.payload_type();
+                else 
+                {
+                    LOG_WARNING("payload_type() called on monostate codec");
+                    return 0;
+                }
+            }, to_codec);
 
             packet.erase(start, end);
             packet.insert(start, raw_payload.begin(), raw_payload.end());

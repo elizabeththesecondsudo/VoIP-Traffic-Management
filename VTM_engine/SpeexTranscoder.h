@@ -11,13 +11,13 @@ namespace VTM
 		class SpeexTranscoder :public Transcoder<SpeexTranscoder>
 		{
 		public:
-			static constexpr size_t kFrameSize = 160;
+			static constexpr size_t kFrameSize = 160; // 20ms 8kHz per channel
 
 			SpeexTranscoder();
 			~SpeexTranscoder() noexcept;
 			SpeexTranscoder(const SpeexTranscoder& other) = delete;
-			SpeexTranscoder(SpeexTranscoder&& other) noexcept;
 			SpeexTranscoder& operator=(const SpeexTranscoder& other) = delete;
+			SpeexTranscoder(SpeexTranscoder&& other) noexcept;
 			SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept;
 
 			void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
@@ -26,6 +26,7 @@ namespace VTM
 			static uint8_t payload_type();
 			static int bitrate();
 			static int sampling_rate();
+			static std::string_view name();
 
 		private:
 			void initialize();
