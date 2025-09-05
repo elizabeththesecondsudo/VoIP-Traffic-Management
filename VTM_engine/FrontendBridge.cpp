@@ -182,10 +182,10 @@ namespace VTM
 
         std::expected<boost::json::object, std::string> FrontendBridge::parse_json_object(const std::string& text)
         {
-            boost::system::error_code ec;
-            auto value = boost::json::parse(text, ec);
+            boost::system::error_code error;
+            auto value = boost::json::parse(text, error);
 
-            if (ec) return std::unexpected("Parse error: " + ec.message());
+            if (error) return std::unexpected("Parse error: " + error.message());
 
             if (!value.is_object()) return std::unexpected("JSON is not an object");
 

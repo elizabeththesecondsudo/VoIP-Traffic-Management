@@ -14,7 +14,7 @@ namespace VTM
 			:endpoints_(endpoints), codec_(config.codec), playout_timer_(io_context),
 			translator_(translator), session_id_(id), stream_monitor_(session_id_, endpoints_)
 		{
-			//schedule_playout_timer();
+			schedule_playout_timer();
 		}
 
 		AudioSource::~AudioSource() noexcept
@@ -38,8 +38,8 @@ namespace VTM
 			}
 
 			stream_monitor_.update_receive_stats(buffer->size());
-			//jitter_buffer_.push(std::move(buffer), std::move(rtp_obj));
-			translator_->transcode(buffer, std::move(rtp_obj), endpoints_.rtp);
+			jitter_buffer_.push(std::move(buffer), std::move(rtp_obj));
+			//translator_->transcode(buffer, std::move(rtp_obj), endpoints_.rtp);
 		}
 
 		void AudioSource::handle_rtcp_packet(std::shared_ptr<std::vector<uint8_t>> buffer, const PacketParser::RtcpCompoundPacket& compound)
