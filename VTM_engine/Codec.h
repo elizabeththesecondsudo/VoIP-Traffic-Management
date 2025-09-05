@@ -10,6 +10,7 @@ namespace VTM
 
         enum class PayloadType
         {
+            Ulaw = 0,
             Alaw = 8,
             Speex = 97,
             Opus = 114
@@ -17,6 +18,7 @@ namespace VTM
 
         enum class Bitrate
         {
+            Ulaw = 64000,
             Alaw = 64000,
             Speex = 15000,
             Opus = 16000
@@ -26,6 +28,7 @@ namespace VTM
         {
             switch (pt)
             {
+            case PayloadType::Ulaw: return "Ulaw"; break;
             case PayloadType::Alaw: return "Alaw"; break;
             case PayloadType::Speex: return "Speex"; break;
             case PayloadType::Opus:  return "Opus"; break;

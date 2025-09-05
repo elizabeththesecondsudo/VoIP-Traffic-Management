@@ -32,7 +32,8 @@ namespace VTM
 
         CodecVariant Translator::make_transcoder_for(const RulesManager::SourceConfig& config)
         {
-            if (config.codec == "Alaw") return AlawTranscoder();
+            if (config.codec == "Ulaw") return UlawTranscoder();
+            else if (config.codec == "Alaw") return AlawTranscoder();
             else if (config.codec == "Speex") return SpeexTranscoder();
             else if (config.codec == "Opus") return OpusTranscoder();
             else throw std::invalid_argument("Unsupported codec: " + config.codec);

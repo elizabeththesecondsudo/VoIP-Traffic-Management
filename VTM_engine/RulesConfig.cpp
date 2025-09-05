@@ -1,64 +1,70 @@
 #include "RulesConfig.h"
 #include "AlawTranscoder.h"
-#include <boost/property_tree/ini_parser.hpp>
+#include "UlawTranscoder.h"
+#include <boost/property_tree/json_parser.hpp>
 #include <sstream>
 #include "Typedefs.h"
+#include "Logger.h"
 
-namespace VTM 
+namespace VTM
 {
-    namespace Config 
+    namespace Config
     {
         using ResolvedSession = std::optional<std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>>;
 
-        RulesManager::RulesManager() 
+        RulesManager::RulesManager()
         {
-            boost::property_tree::ini_parser::read_ini("C:/Users/ofek/yd-project/VTM_engine/Rules.ini", rules_tree_);
-            validate_configuration_file();
+            load_from_file("C:/Users/ofek/yd-project/VTM_engine/Rules.json");
+        }
+
+        void RulesManager::load_from_file(const std::string& path)
+        {
+            PropertyTree new_tree;
+            boost::property_tree::read_json(path, new_tree);
+
+            RulesValidator validator(new_tree, false);
+            validator.validate_all();
+
+            if (!validator.errors().empty())
+            {
+                std::ostringstream oss;
+                oss << "Configuration file contains " << validator.errors().size()
+                    << " problem" << (validator.errors().size() == 1 ? "" : "s") << ":\n";
+                for (const auto& e : validator.errors())
+                    oss << "\t" << e << '\n';
+                throw VTM::Config::ConfigError(oss.str());
+            }
+
+            rules_tree_ = std::move(new_tree);
+            listen_ports_ = validator.ports();
+
             initialize_codec_config();
         }
 
-        void RulesManager::validate_configuration_file() 
+        void RulesManager::reload(const std::string& path)
         {
-            std::vector<std::string> errors;
+            load_from_file(path);
 
-            if (auto logging = rules_tree_.get_child_optional("logging")) Validation::validate_logging_configuration(*logging, errors);
-            else errors.emplace_back("Missing [logging] section");
+            auto& logger = Logging::Logger::get_instance();
+            logger.reload_from_rules();
 
-            if (auto net = rules_tree_.get_child_optional("networking")) Validation::validate_networking(*net, listen_ports_, errors);
-            else errors.emplace_back("Missing [networking] section");
-
-            for (const auto& [name, node] : rules_tree_) 
-            {
-                if (!std::string_view(name).starts_with("session")) continue;
-                Validation::validate_session_configuration(name, node, listen_ports_, errors);
-            }
-
-            if (!errors.empty()) 
-            {
-                std::ostringstream oss;
-                oss << "Configuration file contains " << errors.size() << " problem" << (errors.size() == 1 ? "" : "s") << ":\n";
-                for (const auto& error : errors)
-                {
-                    oss << "\t" << error << '\n';
-                }
-                throw Validation::ConfigError(oss.str());
-            }
+            if (on_reload) on_reload();
         }
 
-        RulesManager& RulesManager::get_instance() 
+        RulesManager& RulesManager::get_instance()
         {
             static RulesManager instance;
             return instance;
         }
 
-        uint16_t RulesManager::get_port(AudioRelay::PacketProtocol protocol) const 
+        uint16_t RulesManager::get_port(AudioRelay::PacketProtocol protocol) const
         {
-            switch (protocol) 
+            switch (protocol)
             {
-            case AudioRelay::PacketProtocol::RTP: return listen_ports_.rtp_port; break;
-            case AudioRelay::PacketProtocol::RTCP: return listen_ports_.rtcp_port; break;
-            case AudioRelay::PacketProtocol::WebSocket: return listen_ports_.frontend_port; break;
-            default: return {}; break;
+            case AudioRelay::PacketProtocol::RTP: return listen_ports_.rtp_port;
+            case AudioRelay::PacketProtocol::RTCP: return listen_ports_.rtcp_port;
+            case AudioRelay::PacketProtocol::WebSocket: return listen_ports_.frontend_port;
+            default: throw std::invalid_argument("Bad protocol");
             }
         }
 
@@ -66,68 +72,69 @@ namespace VTM
         {
             auto codec = AudioTranscoding::codec_name(payload_type);
 
-            for (const auto& [name, node] : rules_tree_) 
+            if (auto sessions = rules_tree_.get_child_optional("sessions"))
             {
-                if (!std::string_view(name).starts_with("session")) continue;
-
-                for (char endpoint_label : {'A', 'B'}) 
+                for (const auto& [name, node] : *sessions)
                 {
-                    const std::string suffix = "_" + std::string(1, endpoint_label);
-                    if (node.get<std::string>("Codec" + suffix) == codec) return true;
+                    const auto& sourceA = node.get_child("sourceA");
+                    const auto& sourceB = node.get_child("sourceB");
+
+                    if (sourceA.get<std::string>("codec") == codec ||
+                        sourceB.get<std::string>("codec") == codec) return true;
                 }
             }
-
             return false;
         }
 
-        void RulesManager::initialize_codec_config() const 
+        void RulesManager::initialize_codec_config() const
         {
             using namespace AudioTranscoding;
-            if (is_codec_present(PayloadType::Alaw)) AlawTranscoder::initialize_alaw_lookup_tables();
+            if (is_codec_present(PayloadType::Alaw)) AlawTranscoder::initialize_lookup_tables();
+            if (is_codec_present(PayloadType::Ulaw)) UlawTranscoder::initialize_lookup_tables();
         }
 
-        size_t RulesManager::find_biggest_mtu() const 
+        size_t RulesManager::find_biggest_mtu() const
         {
             size_t biggest = 0;
 
-            for (const auto& [name, node] : rules_tree_) 
+            if (auto sessions = rules_tree_.get_child_optional("sessions"))
             {
-                if (!std::string_view(name).starts_with("session")) continue;
-
-                for (char endpoint_label : {'A', 'B'}) 
+                for (const auto& [name, node] : *sessions)
                 {
-                    const std::string suffix = "_" + std::string(1, endpoint_label);
-                    const size_t mtu = node.get<size_t>("Max_Packet_Size" + suffix);
-                    biggest = std::max(biggest, mtu);
+                    const auto& sourceA = node.get_child("sourceA");
+                    const auto& sourceB = node.get_child("sourceB");
+
+                    biggest = std::max(biggest, sourceA.get<size_t>("max_packet_size"));
+                    biggest = std::max(biggest, sourceB.get<size_t>("max_packet_size"));
                 }
             }
             return biggest;
         }
 
-        ResolvedSession RulesManager::find_session_config(const udp::endpoint& endpoint, AudioRelay::PacketProtocol protocol) const 
+        ResolvedSession RulesManager::find_session_config(const udp::endpoint& endpoint, AudioRelay::PacketProtocol protocol) const
         {
-            for (const auto& [name, node] : rules_tree_) 
+            if (auto sessions = rules_tree_.get_child_optional("sessions"))
             {
-                if (!std::string_view(name).starts_with("session")) continue;
-
-                for (char label : {'A', 'B'}) 
+                for (const auto& [name, node] : *sessions)
                 {
-                    const std::string ip_key = "IP_" + std::string(1, label);
-                    const std::string port_key = std::string(
-                        (protocol == AudioRelay::PacketProtocol::RTP) ? "RTP_Port_" : "RTCP_Port_") + std::string(1, label);
-                    const std::string ip = node.get<std::string>(ip_key);
-                    const uint16_t port = node.get<uint16_t>(port_key);
-
-                    if (ip == endpoint.address().to_string() && port == endpoint.port())
+                    for (auto label : { "sourceA", "sourceB" })
                     {
-                        SourceConfig config_a(node, 'A');
-                        SourceConfig config_b(node, 'B');
-                        return std::make_pair(std::move(config_a), std::move(config_b));
+                        const auto& src = node.get_child(label);
+                        const std::string ip = src.get<std::string>("ip");
+                        const uint16_t port = (protocol == AudioRelay::PacketProtocol::RTP)
+                            ? src.get<uint16_t>("rtp_port")
+                            : src.get<uint16_t>("rtcp_port");
+
+                        if (ip == endpoint.address().to_string() && port == endpoint.port())
+                        {
+                            SourceConfig config_a(node.get_child("sourceA"));
+                            SourceConfig config_b(node.get_child("sourceB"));
+                            return std::make_pair(std::move(config_a), std::move(config_b));
+                        }
                     }
                 }
             }
-
             return std::nullopt;
         }
-    } 
-} 
+    }
+}

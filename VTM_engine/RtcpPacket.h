@@ -82,7 +82,7 @@ namespace VTM
 			void clear() noexcept;
 
 			RtcpHeader header_;
-			std::variant<std::monostate, SenderReport, ReceptionReport, SourceDescription, Bye, App> type_info_;
+			std::variant<std::monostate, SenderReport, ReceptionReport, SourceDescription, Bye, App> type_info_ = std::monostate{};
 			RtcpMetadata metadata_;
 			bool is_rtcp_ = true;
 		};

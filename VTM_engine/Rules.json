@@ -1,0 +1,29 @@
+{
+    "networking": {
+        "rtp_port": 12346,
+        "rtcp_port": 12347,
+        "frontend_port": 8080
+    },
+    "logging": {
+        "file_path": "C:\\Users\\ofek\\yd-project\\VTM_engine\\data.log",
+        "log_filter": "info"
+    },
+    "sessions": {
+        "session_1": {
+            "sourceA": {
+                "ip": "127.0.0.1",
+                "rtp_port": 53568,
+                "rtcp_port": 53569,
+                "codec": "Alaw",
+                "max_packet_size": 1100
+            },
+            "sourceB": {
+                "ip": "127.0.0.1",
+                "rtp_port": 62144,
+                "rtcp_port": 62145,
+                "codec": "Opus",
+                "max_packet_size": 1500
+            }
+        }
+    }
+}

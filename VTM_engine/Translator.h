@@ -5,6 +5,7 @@
 #include "AlawTranscoder.h"
 #include "SpeexTranscoder.h"
 #include "OpusTranscoder.h"
+#include "UlawTranscoder.h"
 #include "RulesConfig.h"
 #include "Rtp.h"
 #include "RtcpCompoundPacket.h"
@@ -17,7 +18,7 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        using CodecVariant = std::variant<std::monostate, AlawTranscoder, SpeexTranscoder, OpusTranscoder>;
+        using CodecVariant = std::variant<std::monostate, AlawTranscoder, SpeexTranscoder, OpusTranscoder, UlawTranscoder>;
 
         class Translator
         {
@@ -47,8 +48,8 @@ namespace VTM
             static void send_rtp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
             static void send_rtcp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
 
-            CodecVariant codec_a_to_b_;
-            CodecVariant codec_b_to_a_;
+            CodecVariant codec_a_to_b_ = std::monostate{};
+            CodecVariant codec_b_to_a_ = std::monostate{};
             const AudioRelay::SessionEndpoints session_endpoints_;
             SessionTxCounters tx_counters_;
             std::vector<int16_t> pcm_buffer_a_to_b_;

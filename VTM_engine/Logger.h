@@ -11,12 +11,14 @@ namespace VTM
 		class Logger
 		{
 		public:
+			~Logger() noexcept = default;
 			Logger(const Logger& other) = delete;
 			Logger& operator=(const Logger& other) = delete;
 
 			static Logger& get_instance();
 
 			void set_severity_filter(std::string severity_level);
+			void reload_from_rules();
 
 			void log_trace(std::string_view message);
 			void log_debug(std::string_view message);
@@ -27,7 +29,11 @@ namespace VTM
 
 		private:
 			Logger();
-			~Logger() = default;
+
+			void setup_sinks(const std::string& file_path);
+
+			std::string current_file_path_;
+			std::string current_severity_;
 		};
 	}
 }

@@ -1,45 +1,63 @@
-#ifndef RULES_VALIDATION_H
-#define RULES_VALIDATION_H
+#ifndef CONFIG_VALIDATOR_H
+#define CONFIG_VALIDATOR_H
 
 #include <boost/property_tree/ptree.hpp>
+#include <string>
 #include <string_view>
+#include <vector>
 #include <stdexcept>
 #include <cstdint>
-#include <vector>
-#include <string>
 
-namespace VTM 
+namespace VTM
 {
-    namespace Config 
+    namespace Config
     {
         using PropertyTree = boost::property_tree::ptree;
 
-        namespace Validation 
+        struct NetworkingPorts
         {
+            uint16_t rtp_port = 0;
+            uint16_t rtcp_port = 0;
+            uint16_t frontend_port = 0;
+        };
 
-            struct ConfigError : std::runtime_error 
-            {
-                using std::runtime_error::runtime_error;
-            };
+        struct ConfigError : std::runtime_error
+        {
+            using std::runtime_error::runtime_error;
+        };
 
-            struct NetworkingPorts 
-            {
-                uint16_t rtp_port = 0;
-                uint16_t rtcp_port = 0;
-                uint16_t frontend_port = 0;
-            };
+        class RulesValidator
+        {
+        public:
+            RulesValidator(const PropertyTree& tree, bool strict_mode = false);
+            ~RulesValidator() noexcept = default;
 
-            /* ---------- one-shot (throws on first error) ---------- */
-            void validate_logging_configuration(const PropertyTree& section);
-            void validate_networking(const PropertyTree& section, NetworkingPorts& out_ports);
-            void validate_session_configuration(std::string_view section_name, const PropertyTree& section, const NetworkingPorts& listen_ports);
+            void validate_all();
 
-            /* ---------- bulk mode (collect all errors) ------------- */
-            void validate_logging_configuration(const PropertyTree& section, std::vector<std::string>& errors);
-            void validate_networking(const PropertyTree& section, NetworkingPorts& out_ports, std::vector<std::string>& errors);
-            void validate_session_configuration(std::string_view section_name, const PropertyTree& section, const NetworkingPorts& listen_ports, std::vector<std::string>& errors);
-        }
+            const std::vector<std::string>& errors() const { return errors_; }
+            const NetworkingPorts& ports() const { return ports_; }
+
+        private:
+            void validate_logging();
+            void validate_networking();
+            void validate_sessions();
+
+            int get_required_int(const PropertyTree& section, const char* key, std::string_view section_name);
+            std::string get_required_str(const PropertyTree& section, const char* key, std::string_view section_name);
+            void validate_ip_field(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void validate_port_field(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void validate_positive_int(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void validate_codec(std::string_view section_name, const PropertyTree& section);
+
+            void add_or_throw(const std::string& message);
+
+        private:
+            const PropertyTree& tree_;
+            NetworkingPorts ports_;
+            std::vector<std::string> errors_;
+            bool strict_mode_;
+        };
     }
 }
 
-#endif /* RULES_VALIDATION_H */
+#endif // CONFIG_VALIDATOR_H

@@ -19,24 +19,14 @@ namespace VTM
 
 		Logger::Logger()
 		{
-			Logging::add_console_log
-			(
-				std::cout,
-				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
-			);
+			auto& rules = VTM::Config::RulesManager::get_instance();
+			current_file_path_ = rules.get_value<std::string>("logging.file_path");
+			current_severity_ = rules.get_value<std::string>("logging.log_filter");
 
-			Logging::add_file_log
-			(
-				Keywords::file_name = RulesManager::get_instance().get_value<std::string>("logging.file_path"),
-				Keywords::rotation_size = 10 * 1024 * 1024,
-				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
-				Keywords::auto_flush = true
-			);
-
-			set_severity_filter(RulesManager::get_instance().get_value<std::string>("logging.log_filter"));
+			setup_sinks(current_file_path_);
+			set_severity_filter(current_severity_);
 
 			Logging::add_common_attributes();
-
 			Logging::core::get()->add_global_attribute("ThreadID", Logging::attributes::current_thread_id());
 		}
 
@@ -63,6 +53,30 @@ namespace VTM
 					Logging::trivial::fatal
 				)
 			);
+		}
+
+		void Logger::reload_from_rules()
+		{
+			auto& rules = VTM::Config::RulesManager::get_instance();
+			const auto new_file = rules.get_value<std::string>("logging.file_path");
+			const auto new_filter = rules.get_value<std::string>("logging.log_filter");
+
+			const bool file_changed = (new_file != current_file_path_);
+			const bool filter_changed = (new_filter != current_severity_);
+
+			if (file_changed)
+			{
+				setup_sinks(new_file);
+				current_file_path_ = new_file;
+			}
+
+			if (filter_changed)
+			{
+				set_severity_filter(new_filter);
+				current_severity_ = new_filter;
+			}
+
+			if (file_changed || filter_changed) LOG_INFO("Logger configuration reloaded: file=" + current_file_path_ + ", severity=" + current_severity_);
 		}
 
 		void Logger::log_trace(std::string_view message)
@@ -93,6 +107,25 @@ namespace VTM
 		void Logger::log_fatal(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(fatal) << message;
+		}
+
+		void Logger::setup_sinks(const std::string& file_path)
+		{
+			Logging::core::get()->remove_all_sinks();
+
+			Logging::add_console_log
+			(
+				std::cout,
+				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
+			);
+
+			Logging::add_file_log
+			(
+				Keywords::file_name = file_path,
+				Keywords::rotation_size = 10 * 1024 * 1024,
+				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
+				Keywords::auto_flush = true
+			);
 		}
 	}
 }

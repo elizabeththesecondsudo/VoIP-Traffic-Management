@@ -8,6 +8,7 @@ class BackendBridge:
     def __init__(self, window):
         self.window = window
         self.websocket = None
+        self._connected = False
 
     async def listen(self):
         uri = "ws://localhost:8080"
@@ -16,6 +17,7 @@ class BackendBridge:
                 logging.debug(f"Trying to connect to {uri}")
                 async with websockets.connect(uri) as ws:
                     self.websocket = ws
+                    self._connected = True
                     self.window.update_connection_status(True)
                     logging.debug("✅ Connected to backend")
                     task = asyncio.create_task(self._ping_forever(ws))
@@ -62,15 +64,26 @@ class BackendBridge:
             logging.debug(f"❌ Error: {e}")
             await self._send_error(str(e))
 
+    async def send_json(self, payload):
+        if not self.websocket:
+            logging.error("❌ Cannot send: WebSocket is not connected.")
+            return
+        try:
+            message = json.dumps(payload)
+            logging.debug(f"📤 Sending JSON: {message}")
+            await self.websocket.send(message)
+            logging.debug("✅ Sent successfully")
+        except Exception as e:
+            logging.exception(f"❌ Failed to send message: {e}")
+
     async def _send_ack(self):
-        if self.websocket:
-            await self.websocket.send("ACK")
-            logging.debug("✅ Sent ACK")
+        await self.send_json({"type": "ack"})
 
     async def _send_error(self, reason):
-        if self.websocket:
-            await self.websocket.send("ERR")
-            logging.warning(f"❌ Sent ERR (reason: {reason})")
+        await self.send_json({"type": "error", "reason": reason})
+
+    def is_connected(self):
+        return self._connected and self.websocket is not None
 
     @staticmethod
     async def _ping_forever(ws):

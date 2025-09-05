@@ -11,19 +11,12 @@ namespace VTM
         class AlawTranscoder : public Transcoder<AlawTranscoder>
         {
         public:
-            static constexpr int16_t kSegShift = 4;
-            static constexpr int16_t kQuantMask = 0x0F;
-            static constexpr int16_t kSegMask = 0x70;
-            static constexpr int16_t kSignBit = 0x80;
-            static constexpr std::array<int16_t, 8> kSegmentThresholds =
-            { 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF };
-
             AlawTranscoder() noexcept = default;
             ~AlawTranscoder() noexcept = default;
 
             void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
             void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
-            static void initialize_alaw_lookup_tables() noexcept;
+            static void initialize_lookup_tables() noexcept;
 
             static uint8_t payload_type();
             static int bitrate();

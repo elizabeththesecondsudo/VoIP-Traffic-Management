@@ -5,6 +5,7 @@
 #include <boost/asio.hpp>
 #include "PacketProtocol.h"
 #include "RulesConfig.h"
+#include <expected>
 
 namespace VTM 
 {
@@ -21,7 +22,7 @@ namespace VTM
             uint16_t bound_port(PacketProtocol protocol) const;
 
         private:
-            static std::shared_ptr<boost::asio::ip::udp::socket> make_bound_socket(boost::asio::io_context& io_context, uint16_t port);
+            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, std::string> make_bound_socket(boost::asio::io_context& io_context, uint16_t port);
 
             boost::asio::io_context& io_context_;
             std::shared_ptr<boost::asio::ip::udp::socket> rtp_socket_;

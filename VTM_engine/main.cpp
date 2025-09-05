@@ -22,6 +22,13 @@ int main()
 
         VTM::FrontendComm::FrontendBridge::get_instance();
 
+        auto& rules = VTM::Config::RulesManager::get_instance();
+        rules.on_reload = [&]() 
+        {
+            socket_registry.build_from_rules();
+            listener.rebuild_receivers();
+        };
+
         io_context.run();
     }
     catch (const std::exception& error)

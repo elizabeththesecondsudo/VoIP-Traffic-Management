@@ -2,6 +2,7 @@
 #include "SpeexTranscoder.h"
 #include "AlawTranscoder.h"
 #include "OpusTranscoder.h"
+#include "UlawTranscoder.h"
 
 namespace VTM
 {
@@ -72,7 +73,13 @@ namespace VTM
 
 		void PlcHandler::make_codec_parameters(std::string_view codec) noexcept
 		{
-			if (codec == "Alaw")
+			if (codec == "Ulaw")
+			{
+				bitrate_ = AudioTranscoding::UlawTranscoder::bitrate();
+				sampling_rate_ = AudioTranscoding::UlawTranscoder::sampling_rate();
+				header_.payload_type = AudioTranscoding::UlawTranscoder::payload_type();
+			}
+			else if (codec == "Alaw")
 			{
 				bitrate_ = AudioTranscoding::AlawTranscoder::bitrate();
 				sampling_rate_ = AudioTranscoding::AlawTranscoder::sampling_rate();
@@ -90,6 +97,7 @@ namespace VTM
 				sampling_rate_ = AudioTranscoding::OpusTranscoder::sampling_rate();
 				header_.payload_type = AudioTranscoding::OpusTranscoder::payload_type();
 			}
+			else throw std::invalid_argument("Unsupported codec: " + std::string(codec));
 		}
 	}
 }

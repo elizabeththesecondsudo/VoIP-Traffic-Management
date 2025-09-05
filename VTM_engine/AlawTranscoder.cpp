@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <mutex>
 #include "Codec.h"
+#include "G711Constants.h"
 
 namespace VTM
 {
@@ -10,17 +11,23 @@ namespace VTM
         std::array<uint8_t, 65536> AlawTranscoder::linear_to_alaw_lut_;
         std::array<uint16_t, 256> AlawTranscoder::alaw_to_linear_lut_;
 
+        namespace
+        {
+            static constexpr std::array<int16_t, 8> kSegmentThresholds =
+            { 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF };
+        }
+
         void AlawTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
-            initialize_alaw_lookup_tables();
-
+            initialize_lookup_tables();
             encoded_audio.resize(linear_pcm_audio.size());
+
             std::transform
             (
                 linear_pcm_audio.begin(), linear_pcm_audio.end(), encoded_audio.begin(),
                 [](int16_t pcm_value) -> uint8_t
                 {
-                    uint16_t unsigned_pcm = static_cast<uint16_t>(pcm_value);
+                    const uint16_t unsigned_pcm = static_cast<uint16_t>(pcm_value);
                     return linear_to_alaw_lut_[unsigned_pcm];
                 }
             );
@@ -28,9 +35,9 @@ namespace VTM
 
         void AlawTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
-            initialize_alaw_lookup_tables();
-
+            initialize_lookup_tables();
             linear_pcm_audio.resize(encoded_audio.size());
+
             std::transform
             (
                 encoded_audio.begin(), encoded_audio.end(), linear_pcm_audio.begin(),
@@ -61,6 +68,16 @@ namespace VTM
             return "Alaw";
         }
 
+        void AlawTranscoder::initialize_lookup_tables() noexcept
+        {
+            static std::once_flag alaw_init_flag;
+            std::call_once(alaw_init_flag, []()
+                {
+                    build_linear_to_alaw_lut();
+                    build_alaw_to_linear_lut();
+                });
+        }
+
         uint8_t AlawTranscoder::linear_to_alaw(int16_t pcm_value) noexcept
         {
             uint8_t alaw_value;
@@ -89,11 +106,11 @@ namespace VTM
             else
             {
                 // Encode segment index
-                alaw_value = static_cast<uint8_t>(segment_index << kSegShift);
+                alaw_value = static_cast<uint8_t>(segment_index << G711::kSegShift);
 
                 // Quantize sample within segment
-                if (segment_index < 2) alaw_value |= (pcm_value >> 1) & kQuantMask;
-                else alaw_value |= (pcm_value >> segment_index) & kQuantMask;
+                if (segment_index < 2) alaw_value |= (pcm_value >> 1) & G711::kQuantMask;
+                else alaw_value |= (pcm_value >> segment_index) & G711::kQuantMask;
 
                 // Apply sign bit and A-law pattern inversion
                 alaw_value ^= sign_mask;
@@ -108,10 +125,10 @@ namespace VTM
             alaw_value ^= 0x55;
 
             // Extract quantization bits (lower 4 bits of magnitude)
-            int16_t pcm_value = (alaw_value & kQuantMask) << 4;
+            int16_t pcm_value = (alaw_value & G711::kQuantMask) << 4;
 
             // Extract segment index (logarithmic bucket)
-            const int16_t segment_index = (alaw_value & kSegMask) >> kSegShift;
+            const int16_t segment_index = (alaw_value & G711::kSegMask) >> G711::kSegShift;
 
             // Add bias and scale according to segment
             switch (segment_index)
@@ -122,7 +139,7 @@ namespace VTM
             }
 
             // Apply sign bit (1 = positive, 0 = negative)
-            pcm_value = ((alaw_value & kSignBit) ? pcm_value : -pcm_value);
+            pcm_value = ((alaw_value & G711::kSignBit) ? pcm_value : -pcm_value);
 
             return pcm_value;
         }
@@ -141,16 +158,6 @@ namespace VTM
             {
                 alaw_to_linear_lut_[i] = static_cast<uint16_t>(alaw_to_linear(static_cast<uint8_t>(i)));
             }
-        }
-
-        void AlawTranscoder::initialize_alaw_lookup_tables() noexcept
-        {
-            static std::once_flag alaw_init_flag;
-            std::call_once(alaw_init_flag, []()
-            {
-                build_linear_to_alaw_lut();
-                build_alaw_to_linear_lut();             
-            });
         }
     }
 }

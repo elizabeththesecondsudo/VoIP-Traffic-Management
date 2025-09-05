@@ -16,6 +16,23 @@ namespace VTM
             start_receives(PacketProtocol::RTCP);
         }
 
+        void AudioListener::rebuild_receivers()
+        {
+            LOG_INFO("Rebuilding AudioListener receivers...");
+
+            const size_t new_mtu = RulesManager::get_instance().find_biggest_mtu();
+
+            if (new_mtu != max_receive_size_) 
+            {
+                LOG_INFO("Max receive size (MTU) updated from " + std::to_string(max_receive_size_) + " to " + std::to_string(new_mtu));
+                max_receive_size_ = new_mtu;
+            }
+            else LOG_DEBUG("Max receive size (MTU) unchanged at " + std::to_string(max_receive_size_));
+
+            start_receives(PacketProtocol::RTP);
+            start_receives(PacketProtocol::RTCP);
+        }
+
         void AudioListener::start_receives(PacketProtocol protocol)
         {
             auto socket = socket_registry_.get_socket(protocol);

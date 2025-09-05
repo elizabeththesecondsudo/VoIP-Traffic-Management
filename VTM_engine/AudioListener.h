@@ -19,6 +19,8 @@ namespace VTM
             AudioListener(boost::asio::io_context& io_context, SocketRegistry& socket_registry);
             ~AudioListener() noexcept = default;
 
+            void rebuild_receivers();
+
         private:
             void start_receives(PacketProtocol protocol);
             void receive_loop(PacketProtocol protocol, std::shared_ptr<boost::asio::ip::udp::socket> socket);

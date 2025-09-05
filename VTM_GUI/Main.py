@@ -12,10 +12,14 @@ def main():
     asyncio.set_event_loop(loop)
 
     window = MainWindow()
-    window.show()
+    window.loop = loop
 
     bridge = BackendBridge(window)
+    window.bridge = bridge
+
     loop.create_task(bridge.listen())
+
+    window.show()
 
     with loop:
         loop.run_forever()

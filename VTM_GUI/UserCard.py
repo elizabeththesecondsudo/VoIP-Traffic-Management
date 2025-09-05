@@ -237,4 +237,4 @@ class UserCard(QWidget):
             self.quality_label.setText("🟢 Good")
             self.quality_label.setObjectName("quality_label_good")
 
-        self.quality_label.setStyleSheet("") 
+        self.quality_label.setStyleSheet("")

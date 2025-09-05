@@ -1,15 +1,25 @@
+import asyncio
+import json
+import logging
+import os
+import uuid
+
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QLabel,
     QPushButton, QListWidget, QMessageBox, QGroupBox, QHBoxLayout, QListWidgetItem,
-    QDesktopWidget
+    QDesktopWidget, QDialog
 )
 from PyQt5.QtCore import Qt
 from SessionWindow import SessionWindow
+from ConfigEditorDialog import ConfigEditorDialog
+from SessionConfigDialog import SessionConfigDialog
 
 
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.bridge = None
+        self.loop = None
         self.setWindowTitle("🎧 VoIP Live Monitor")
         self.resize(QDesktopWidget().availableGeometry().width(),
                     QDesktopWidget().availableGeometry().height())
@@ -31,10 +41,25 @@ class MainWindow(QMainWindow):
         self.open_button.clicked.connect(self.open_selected_session)
         self.refresh_button = QPushButton("🔄 Refresh")
         self.refresh_button.clicked.connect(self.refresh_sessions)
+        self.session_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.session_list.customContextMenuRequested.connect(self.open_session_context_menu)
 
         button_row = QHBoxLayout()
         button_row.addWidget(self.open_button)
         button_row.addWidget(self.refresh_button)
+
+        self.settings_button = QPushButton("⚙️ Settings")
+        self.settings_button.clicked.connect(self.open_config_editor)
+        button_row.addWidget(self.settings_button)
+
+        self.add_session_button = QPushButton("➕ Add Session")
+        self.add_session_button.clicked.connect(self.open_new_session_dialog)
+
+        self.remove_session_button = QPushButton("➖ Remove Session")
+        self.remove_session_button.clicked.connect(self.remove_selected_session)
+
+        button_row.addWidget(self.add_session_button)
+        button_row.addWidget(self.remove_session_button)
 
         session_group = QGroupBox("📡 Active Sessions")
         session_layout = QVBoxLayout()
@@ -285,6 +310,161 @@ class MainWindow(QMainWindow):
         msg.setInformativeText("It may have ended or been removed.")
         msg.setStandardButtons(QMessageBox.Ok)
         msg.exec_()
+
+    def open_config_editor(self):
+        dialog = ConfigEditorDialog(self)
+        result = dialog.exec_()
+
+        if result:
+            logging.info("🔧 Config dialog confirmed. Sending config_reload.")
+
+            if (self.bridge and self.bridge.is_connected()
+                    and self.loop and not self.loop.is_closed()):
+                asyncio.run_coroutine_threadsafe(
+                    self.bridge.send_json({"type": "config_reload"}),
+                    self.loop
+                )
+            else:
+                logging.error("❌ Cannot send: WebSocket not connected or loop closed")
+
+    def open_session_context_menu(self, position):
+        item = self.session_list.itemAt(position)
+        if not item:
+            return
+
+        session_id = item.text().split(" –")[0]
+        session_info = self.sessions.get(session_id)
+        if not session_info:
+            return
+
+        from PyQt5.QtWidgets import QMenu, QAction
+
+        menu = QMenu()
+
+        for source_label in ("sourceA", "sourceB"):
+            source_data = session_info.get(source_label)
+            if source_data:
+                ip = source_data.get("ip", "UnknownIP")
+                port = source_data.get("rtp_port", "UnknownPort")
+                action_text = f"✏️ Edit {ip}:{port}"
+                action = QAction(action_text, self)
+                action.triggered.connect(lambda _, s=source_label: self.open_source_config(session_id, s))
+                menu.addAction(action)
+
+        menu.exec_(self.session_list.viewport().mapToGlobal(position))
+
+    def edit_source_config(self, session_id, source_label, source_data):
+        dialog = SessionConfigDialog(session_id, source_label, source_data, self)
+        if dialog.exec_():
+            updated = dialog.source_data
+            if hasattr(self, "bridge") and self.bridge:
+                from asyncio import create_task
+                create_task(self.bridge.send_json({
+                    "type": "session_config_update",
+                    "session_id": session_id,
+                    "source": source_label,
+                    "data": updated
+                }))
+
+    def open_source_config(self, session_id, source_label):
+        session_data = self.sessions.get(session_id)
+        if not session_data or source_label not in session_data:
+            QMessageBox.warning(self, "Missing Source", f"{source_label} not found in session {session_id}")
+            return
+
+        dialog = SessionConfigDialog(session_id, source_label, session_data[source_label], parent=self)
+        if dialog.exec_():
+            session_data[source_label] = dialog.source_data
+
+            if self.bridge and self.bridge.is_connected() and self.loop and not self.loop.is_closed():
+                asyncio.run_coroutine_threadsafe(
+                    self.bridge.send_json({
+                        "type": "session_config_update",
+                        "session_id": session_id,
+                        "source": source_label,
+                        "data": dialog.source_data
+                    }),
+                    self.loop
+                )
+            else:
+                logging.error("❌ Cannot send: WebSocket not connected or loop closed")
+
+    def open_new_session_dialog(self):
+        from NewSessionDialog import NewSessionDialog
+        from RemoveSessionDialog import RemoveSessionDialog
+
+        dialog = NewSessionDialog(self)
+
+        if not dialog.exec_():
+            return
+
+        new_session_data = dialog.formatted_session
+        config_path = "C:/Users/ofek/yd-project/VTM_engine/Rules.json"
+
+        try:
+            if os.path.exists(config_path):
+                with open(config_path, "r") as f:
+                    config_data = json.load(f)
+            else:
+                config_data = {}
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to load config file:\n{e}")
+            return
+
+        if "sessions" not in config_data:
+            config_data["sessions"] = {}
+
+        session_name = f"session_{uuid.uuid4()}"
+        config_data["sessions"][session_name] = new_session_data
+
+        try:
+            with open(config_path, "w") as f:
+                json.dump(config_data, f, indent=4)
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to save config:\n{e}")
+            return
+
+        if self.bridge and self.bridge.is_connected() and self.loop and not self.loop.is_closed():
+            asyncio.run_coroutine_threadsafe(
+                self.bridge.send_json({"type": "config_reload"}),
+                self.loop
+            )
+        else:
+            logging.error("❌ Cannot send: WebSocket not connected or loop closed")
+
+        QMessageBox.information(
+            self, "Session Added",
+            f"Session '{session_name}' added to config file.\nIt will appear when activated."
+        )
+
+        for widget in self.findChildren(QDialog):
+            if isinstance(widget, RemoveSessionDialog):
+                widget.load_sessions()
+
+        for widget in self.findChildren(QDialog):
+            if isinstance(widget, RemoveSessionDialog):
+                widget.load_sessions()
+
+    def remove_selected_session(self):
+        from RemoveSessionDialog import RemoveSessionDialog
+        dialog = RemoveSessionDialog(self)
+
+        result = dialog.exec_()
+
+        if result:
+            if (self.bridge and hasattr(self.bridge, "is_connected")
+                    and self.bridge.is_connected()
+                    and self.loop and not self.loop.is_closed()):
+                asyncio.run_coroutine_threadsafe(
+                    self.bridge.send_json({"type": "config_reload"}),
+                    self.loop
+                )
+            else:
+                logging.error("❌ Cannot send: WebSocket not connected or loop closed")
+
+            QMessageBox.information(self, "Session Updated", "Session removed and config reloaded.")
+
+
 
 
 

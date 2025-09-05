@@ -1,5 +1,5 @@
-#ifndef FRONTED_BRIDGE_H
-#define FRONTED_BRIDGE_H
+#ifndef FRONTEND_BRIDGE_H
+#define FRONTEND_BRIDGE_H
 
 #include <boost/beast/core.hpp>
 #include <boost/beast/websocket.hpp>
@@ -9,6 +9,7 @@
 #include <memory>
 #include <thread>
 #include <string>
+#include <expected>
 
 namespace VTM
 {
@@ -18,19 +19,22 @@ namespace VTM
         {
         public:
             ~FrontendBridge() noexcept;
+            FrontendBridge(const FrontendBridge&) = delete;
+            FrontendBridge& operator=(const FrontendBridge&) = delete;
 
             static FrontendBridge& get_instance();
+
             void send(const boost::json::object& msg);
 
         private:
             FrontendBridge();
-            FrontendBridge(const FrontendBridge&) = delete;
-            FrontendBridge& operator=(const FrontendBridge&) = delete;
 
             void do_accept();
             void on_accept(boost::asio::ip::tcp::socket socket);
             void do_write();
             void do_read();
+
+            static std::expected<boost::json::object, std::string> parse_json_object(const std::string& text);
 
             boost::asio::io_context io_context_;
             boost::asio::ip::tcp::acceptor acceptor_;
@@ -43,4 +47,4 @@ namespace VTM
     }
 }
 
-#endif 
+#endif // FRONTEND_BRIDGE_H
