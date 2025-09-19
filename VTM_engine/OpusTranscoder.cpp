@@ -55,8 +55,7 @@ namespace VTM
 
             if (encoded_bytes < 0)
             {
-                LOG_ERROR("Opus encoding failed: ");
-                LOG_ERROR(opus_strerror(encoded_bytes));
+                LOG_ERROR(std::format("Opus encoding failed: {}", opus_strerror(encoded_bytes)));
                 encoded_audio.clear();
                 return;
             }
@@ -82,8 +81,7 @@ namespace VTM
 
             if (decoded_samples < 0)
             {
-                LOG_ERROR("Opus decoding failed: ");
-                LOG_ERROR(opus_strerror(decoded_samples));
+                LOG_ERROR(std::format("Opus decoding failed: {}", opus_strerror(decoded_samples)));
                 linear_pcm_audio.clear();
                 return;
             }
@@ -98,7 +96,7 @@ namespace VTM
 
         int OpusTranscoder::bitrate()
         {
-            return static_cast<int>(Bitrate::Opus);
+            return codec_bitrate(PayloadType::Opus);
         }
 
         int OpusTranscoder::sampling_rate()
@@ -113,13 +111,12 @@ namespace VTM
 
         void OpusTranscoder::initialize()
         {
-            int error{};
+            int error;
 
             encoder_state_ = opus_encoder_create(kSampleRate, kMonoChannels, OPUS_APPLICATION_VOIP, &error);
             if (error != OPUS_OK)
             {
-                LOG_FATAL("Opus encoder creation failed: ");
-                LOG_FATAL(opus_strerror(error));
+                LOG_FATAL(std::format("Opus encoder creation failed: {}", opus_strerror(error)));
                 throw std::bad_alloc();
             }
 
@@ -132,8 +129,7 @@ namespace VTM
             decoder_state_ = opus_decoder_create(kSampleRate, kMonoChannels, &error);
             if (error != OPUS_OK)
             {
-                LOG_FATAL("Opus decoder creation failed: ");
-                LOG_FATAL(opus_strerror(error));
+                LOG_FATAL(std::format("Opus decoder creation failed: {}", opus_strerror(error)));
                 cleanup();
                 throw std::bad_alloc();
             }

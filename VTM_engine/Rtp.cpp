@@ -23,7 +23,7 @@ namespace VTM
                 LOG_ERROR("Failed to parse RTP packet. Marking as invalid.");
                 clear();
             }
-            else LOG_DEBUG("Successfully parsed RTP packet. Sequence: " + std::to_string(header_.sequence_number));
+            else LOG_DEBUG(std::format("Successfully parsed RTP packet. Sequence: {}", header_.sequence_number));
         }
 
         bool RtpPacket::parse_basic_header(std::span<const uint8_t> packet) noexcept
@@ -32,7 +32,7 @@ namespace VTM
 
             if (packet.size() < kRtpBasicHeaderSize)
             {
-                LOG_ERROR("Packet too short for RTP, size=" + std::to_string(packet.size()));
+                LOG_ERROR(std::format("Packet too short for RTP, size={}", packet.size()));
                 return false;
             }
 
@@ -49,7 +49,7 @@ namespace VTM
             /*The payload type must be known, and in particular it must not be equal to SR or RR.*/
             if (byte1 == static_cast<uint8_t>(RtcpType::SR) || byte1 == static_cast<uint8_t>(RtcpType::RR))
             {
-                LOG_ERROR("Invalid/not supported rtp payload type, type=" + std::to_string(static_cast<int>(header_.payload_type)));
+                LOG_ERROR(std::format("Invalid/not supported rtp payload type, type={}", static_cast<int>(header_.payload_type)));
                 return false;
             }
 
@@ -70,7 +70,10 @@ namespace VTM
         bool RtpPacket::parse_csrc_list(std::span<const uint8_t> packet)
         {
             /*The length of the packet must be consistent with CC*/
-            if (!header_.csrc_count) return true;
+            if (!header_.csrc_count)
+            {
+                return true;
+            }
 
             metadata_.csrc_bytes = static_cast<size_t>(header_.csrc_count * sizeof(uint32_t));
             if (packet.size() < kRtpBasicHeaderSize + metadata_.csrc_bytes)
@@ -82,7 +85,6 @@ namespace VTM
             header_.csrc_list.assign(packet.begin() + kRtpBasicHeaderSize, packet.begin() + kRtpBasicHeaderSize + metadata_.csrc_bytes);
             metadata_.payload_offset += metadata_.csrc_bytes;
 
-            LOG_TRACE("Parsed CSRC list. Count=" + std::to_string(header_.csrc_count));
             return true;
         }
 
@@ -91,17 +93,20 @@ namespace VTM
             /*If the P bit is set, then the last octet of the packet must
             contain a valid octet count, in particular, less than the total
             packet length minus the header size.*/
-            if (!header_.padding) return true;
+            if (!header_.padding)
+            {
+                return true;
+            }
 
             metadata_.padding_bytes = packet.back();
 
             if (metadata_.padding_bytes == 0 || metadata_.padding_bytes > packet.size() - metadata_.payload_offset)
             {
-                LOG_ERROR("Invalid RTP padding length: " + std::to_string(metadata_.padding_bytes));
+                LOG_ERROR(std::format("Invalid RTP padding length: {}", metadata_.padding_bytes));
                 return false;
             }
 
-            LOG_TRACE("Padding bytes: " + std::to_string(metadata_.padding_bytes));
+            LOG_TRACE(std::format("Padding bytes: {}", metadata_.padding_bytes));
             return true;
         }
 
@@ -111,21 +116,32 @@ namespace VTM
             header extension mechanism may be used.  Otherwise, the extension
             length field must be less than the total packet size minus the
             fixed header length and padding.*/
-            if (!header_.extension) return true;
+            if (!header_.extension)
+            {
+                return true;
+            }
 
-            if (packet.size() < metadata_.payload_offset + kRtpBasicExtensionHeaderSize) return false;
+            if (packet.size() < metadata_.payload_offset + kRtpBasicExtensionHeaderSize)
+            {
+                return false;
+            }
 
             const uint16_t profile = Utils::read_uint16(packet, metadata_.payload_offset);
             const uint16_t length = Utils::read_uint16(packet, metadata_.payload_offset + 2);
             metadata_.payload_offset += kRtpBasicExtensionHeaderSize;
 
             metadata_.extension_data_bytes = length * sizeof(uint32_t);
-            if (packet.size() < metadata_.payload_offset + metadata_.extension_data_bytes) return false;
+            if (packet.size() < metadata_.payload_offset + metadata_.extension_data_bytes)
+            {
+                return false;
+            }
 
-            extension_header_.profile_defined = profile;
-            extension_header_.length_words = length;
-            extension_header_.extension_data.assign(packet.begin() + metadata_.payload_offset,
-                packet.begin() + metadata_.payload_offset + metadata_.extension_data_bytes);
+            extension_header_ = RtpExtensionHeader{
+                profile,
+                length,
+                { packet.begin() + metadata_.payload_offset,
+                packet.begin() + metadata_.payload_offset + metadata_.extension_data_bytes }
+            };
 
             metadata_.payload_offset += metadata_.extension_data_bytes;
             return true;
@@ -133,9 +149,7 @@ namespace VTM
 
         bool RtpPacket::parse_payload(std::span<const uint8_t> packet)
         {
-            LOG_TRACE("Packet size: " + std::to_string(packet.size()) +
-                ", Payload offset: " + std::to_string(metadata_.payload_offset) +
-                ", Padding: " + std::to_string(metadata_.padding_bytes));
+            LOG_TRACE(std::format("Packet size: {}, Payload offset: {}, Padding: {}", packet.size(), metadata_.payload_offset, metadata_.padding_bytes));
 
             if (packet.size() < metadata_.payload_offset + metadata_.padding_bytes)
             {
@@ -144,32 +158,32 @@ namespace VTM
             }
 
             payload_.assign(packet.begin() + metadata_.payload_offset, packet.end() - metadata_.padding_bytes);
-            LOG_TRACE("Payload parsed. Size: " + std::to_string(payload_.size()) + " bytes.");
+            LOG_TRACE(std::format("Payload parsed. Size: {} bytes.", payload_.size()));
             return true;
         }
 
         std::optional<std::span<const uint32_t>> RtpPacket::csrc_list() const noexcept
         {
-            if (header_.csrc_count > 0) return header_.csrc_list;
-            else return std::nullopt;
+            return header_.csrc_count ? std::optional<std::span<const uint32_t>>(header_.csrc_list)
+                : std::nullopt;
         }
 
         std::optional<uint16_t> RtpPacket::extension_profile() const noexcept
         {
-            if (header_.extension) return extension_header_.profile_defined;
-            else return std::nullopt;
+            return header_.extension ? std::optional<uint16_t>(extension_header_.profile_defined)
+                : std::nullopt;
         }
 
         std::optional<uint16_t> RtpPacket::extension_length() const noexcept
         {
-            if (header_.extension) return extension_header_.length_words;
-            else return std::nullopt;
+            return header_.extension ? std::optional<uint16_t>(extension_header_.length_words)
+                : std::nullopt;
         }
 
         std::optional<std::span<const uint8_t>> RtpPacket::extension_data() const noexcept
         {
-            if (header_.extension) return extension_header_.extension_data;
-            else return std::nullopt;
+            return header_.extension ? std::optional<std::span<const uint8_t>>(extension_header_.extension_data)
+                : std::nullopt;
         }
 
         std::ostream& operator<<(std::ostream& os, const RtpPacket& RTP)

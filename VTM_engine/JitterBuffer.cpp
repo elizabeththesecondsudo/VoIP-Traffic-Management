@@ -31,13 +31,16 @@ namespace VTM
             /* Check if packet is late */
             const bool late = (!is_reset_ && RtpUtilities::is_timestamp_older(packet.timestamp, next_retrieval_deadline_));
 
-            if (!is_reset_) clean_old_packets();
+            if (!is_reset_)
+            {
+                clean_old_packets();
+            }
 
             if (!is_reset_ && late) //Late packets - immediate penalty on arrival
             {
                 /*As soon as we discover the packet is late we want the histogram to see that right away,
                 so the cost‐function can boost the buffer size before the next playout tick.*/
-                LOG_DEBUG("JitterBuffer::push(): Packet is late. ts=" + std::to_string(packet.timestamp));
+                LOG_DEBUG(std::format("JitterBuffer::push(): Packet is late. ts={}", packet.timestamp));
                 record_packet_timing(static_cast<int>(packet.timestamp) - static_cast<int>(next_retrieval_deadline_) - arrival_tolerance_ts_);
             }
 
@@ -49,16 +52,21 @@ namespace VTM
             /* Only insert the packet if it's not too late */
             if (is_reset_ || RtpUtilities::is_timestamp_newer_or_equal(packet.timestamp + packet.duration + delay_step_size_, next_playout_timestamp_))
             {
-                if (is_duplicate_packet(packet)) 
-                    LOG_DEBUG("JitterBuffer::push(): Duplicate RTP packet ignored. ts=" + std::to_string(packet.timestamp));
+                if (is_duplicate_packet(packet))
+                {
+                    LOG_DEBUG(std::format("JitterBuffer::push(): Duplicate RTP packet ignored. ts={}", packet.timestamp));
+                }
                 else
                 {
                     packet.arrival = (is_reset_ || late) ? 0 : next_retrieval_deadline_; //if late mark that we already charged this one
-                    LOG_DEBUG("JitterBuffer::push(): Packet accepted, ts=" + std::to_string(packet.timestamp));
+                    LOG_DEBUG(std::format("JitterBuffer::push(): Packet accepted, ts={}", packet.timestamp));
                     buffer_.push_back(std::move(packet));
                 }
             }
-            else LOG_DEBUG("JitterBuffer::push(): Packet rejected, ts=" + std::to_string(packet.timestamp));
+            else
+            {
+                LOG_DEBUG(std::format("JitterBuffer::push(): Packet rejected, ts={}", packet.timestamp));
+            }
         }
 
         std::optional<JitterBuffer::JitterBufferPacket> JitterBuffer::pop(uint32_t desired_duration)
@@ -110,9 +118,10 @@ namespace VTM
             if (app_buffered_duration_ >= 0)
             {
                 next_retrieval_deadline_ = next_playout_timestamp_ - app_buffered_duration_;
-                LOG_DEBUG("JitterBuffer::advance_time(): next_retrieval_deadline = next_playout_timestamp - application_buffered_time = " +
-                    std::to_string(next_playout_timestamp_) + " - " + std::to_string(app_buffered_duration_) +
-                    " = " + std::to_string(next_retrieval_deadline_));
+                LOG_DEBUG(std::format(
+                    "JitterBuffer::advance_time(): next_retrieval_deadline = {} - {} = {}",
+                    next_playout_timestamp_, app_buffered_duration_, next_retrieval_deadline_));
+
             }
             else
             {
@@ -133,7 +142,7 @@ namespace VTM
         {
             if (max_late_rate <= 0) return;
             late_packet_window_duration_ = 100 * kTopDelay / max_late_rate;
-            late_packet_subwindow_duration_ = late_packet_window_duration_ / DelayHistogram::kTimingHistoryCount;
+            late_packet_subwindow_duration_ = late_packet_window_duration_ / kTimingHistoryCount;
         }
 
         void JitterBuffer::set_buffer_steps(int step) noexcept
@@ -149,7 +158,10 @@ namespace VTM
 
         size_t JitterBuffer::get_available_packet_count() const noexcept
         {
-            if (is_reset_) return buffer_.size();
+            if (is_reset_)
+            {
+                return buffer_.size();
+            }
 
             return std::count_if(buffer_.begin(), buffer_.end(),
                 [&](const auto& packet) 
@@ -160,8 +172,14 @@ namespace VTM
 
         void JitterBuffer::set_concealer(uint32_t ssrc, std::string_view codec)
         {
-            if (!concealer_) concealer_ = std::make_unique<PlcHandler>(ssrc, codec); 
-            else concealer_->set_ssrc(ssrc);
+            if (!concealer_)
+            {
+                concealer_ = std::make_unique<PlcHandler>(ssrc, codec);
+            }
+            else
+            {
+                concealer_->set_ssrc(ssrc);
+            }
         }
 
         int16_t JitterBuffer::compute_optimal_delay()
@@ -175,7 +193,7 @@ namespace VTM
             /* Compute cost for one lost packet */
             const float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count;
 
-            std::array<size_t, DelayHistogram::kTimingHistoryCount> positions = { 0 };
+            std::array<size_t, kTimingHistoryCount> positions = { 0 };
             int best_delay = 0;
             int worst_delay = 0;
             int best_cost = std::numeric_limits<int>::max();
@@ -188,7 +206,7 @@ namespace VTM
                 int best_history = -1;
                 int latest = std::numeric_limits<int16_t>::max();
                 /* Pick latest among all sub-windows */
-                for (size_t history = 0; history < DelayHistogram::kTimingHistoryCount; ++history)
+                for (size_t history = 0; history < kTimingHistoryCount; ++history)
                 {
                     const auto& timings = delay_histogram_[history]->timings();
                     const size_t position = positions[history];
@@ -243,7 +261,10 @@ namespace VTM
             timing = std::clamp(timing, static_cast<int>(std::numeric_limits<int16_t>::min()), static_cast<int>(std::numeric_limits<int16_t>::max()));
 
             /* If the current sub-window is full, perform a rotation and discard oldest sub-widow */
-            if (delay_histogram_[0]->total_timings_observed() >= late_packet_subwindow_duration_) delay_histogram_.rotate();
+            if (delay_histogram_[0]->total_timings_observed() >= late_packet_subwindow_duration_)
+            {
+                delay_histogram_.rotate();
+            }
 
             delay_histogram_[0]->record_timing(timing);
         }
@@ -251,7 +272,7 @@ namespace VTM
         void JitterBuffer::adjust_all_timings(int16_t amount)
         {
             /*Compensate all timings when we do an adjustment of the buffering */
-            for (size_t i = 0; i < DelayHistogram::kTimingHistoryCount; ++i)
+            for (size_t i = 0; i < kTimingHistoryCount; ++i)
             {
                 delay_histogram_[i]->shift_timings(amount);
             }
@@ -273,16 +294,15 @@ namespace VTM
             if (optimal_delay < 0)
             {
                 interpolation_duration_ = -optimal_delay;
-                LOG_DEBUG("JitterBuffer::update_delay(): advanced playout backwards (interpolation). "
-                    "opt=" + std::to_string(optimal_delay) +
-                    ", next_playout=" + std::to_string(next_playout_timestamp_) +
-                    ", interpolation_requested=" + std::to_string(interpolation_duration_));
+                LOG_DEBUG(std::format(
+                    "JitterBuffer::update_delay(): advanced playout backwards (interpolation). opt={}, next_playout={}, interpolation_requested={}",
+                    optimal_delay, next_playout_timestamp_, interpolation_duration_));
             }
             else
             {
-                LOG_DEBUG("JitterBuffer::update_delay(): delayed playout forward. "
-                    "opt=" + std::to_string(optimal_delay) +
-                    ", next_playout=" + std::to_string(next_playout_timestamp_));
+                LOG_DEBUG(std::format(
+                    "JitterBuffer::update_delay(): delayed playout forward. opt={}, next_playout={}",
+                    optimal_delay, next_playout_timestamp_));
             }
         }
 
@@ -336,19 +356,19 @@ namespace VTM
 
         JitterBufferIterator JitterBuffer::find_best_packet(uint32_t desired_duration) 
         {
-            if (auto it = find_exact_match(desired_duration); it != buffer_.end()) return it;
-            if (auto it = find_overlap_match(desired_duration); it != buffer_.end()) return it;
-            if (auto it = find_fuzzy_match(desired_duration); it != buffer_.end()) return it;
+            if (auto jb_itr = find_exact_match(desired_duration); jb_itr != buffer_.end()) return jb_itr;
+            if (auto jb_itr = find_overlap_match(desired_duration); jb_itr != buffer_.end()) return jb_itr;
+            if (auto jb_itr = find_fuzzy_match(desired_duration); jb_itr != buffer_.end()) return jb_itr;
             return find_best_partial_fit(desired_duration);
         }
 
         /* Search the buffer for a packet with the right timestamp and spanning the whole current chunk */
         JitterBufferIterator JitterBuffer::find_exact_match(uint32_t desired_duration) 
         {
-            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& item)
+            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& candidate)
                 {
-                    return item.timestamp == next_playout_timestamp_ &&
-                        RtpUtilities::is_timestamp_newer_or_equal(item.timestamp + item.duration,
+                    return candidate.timestamp == next_playout_timestamp_ &&
+                        RtpUtilities::is_timestamp_newer_or_equal(candidate.timestamp + candidate.duration,
                             next_playout_timestamp_ + desired_duration);
                 });
         }
@@ -356,10 +376,10 @@ namespace VTM
         /* If no match, try for an "older" packet that still spans (fully) the current chunk */
         JitterBufferIterator JitterBuffer::find_overlap_match(uint32_t desired_duration) 
         {
-            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& item)
+            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& candidate)
                 {
-                    return RtpUtilities::is_timestamp_older_or_equal(item.timestamp, next_playout_timestamp_) &&
-                        RtpUtilities::is_timestamp_newer_or_equal(item.timestamp + item.duration,
+                    return RtpUtilities::is_timestamp_older_or_equal(candidate.timestamp, next_playout_timestamp_) &&
+                        RtpUtilities::is_timestamp_newer_or_equal(candidate.timestamp + candidate.duration,
                             next_playout_timestamp_ + desired_duration);
                 });
         }
@@ -367,10 +387,10 @@ namespace VTM
         /* If still no match, try for an "older" packet that spans part of the current chunk */
         JitterBufferIterator JitterBuffer::find_fuzzy_match(uint32_t desired_duration) 
         {
-            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& item)
+            return std::find_if(buffer_.begin(), buffer_.end(), [&](const JitterBufferPacket& candidate)
                 {
-                    return RtpUtilities::is_timestamp_older_or_equal(item.timestamp, next_playout_timestamp_) &&
-                        RtpUtilities::is_timestamp_newer(item.timestamp + item.duration, next_playout_timestamp_);
+                    return RtpUtilities::is_timestamp_older_or_equal(candidate.timestamp, next_playout_timestamp_) &&
+                        RtpUtilities::is_timestamp_newer(candidate.timestamp + candidate.duration, next_playout_timestamp_);
                 });
         }
 

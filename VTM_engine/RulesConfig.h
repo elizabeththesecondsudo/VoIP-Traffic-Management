@@ -41,21 +41,17 @@ namespace VTM
             ~RulesManager() noexcept = default;
             RulesManager(const RulesManager&) = delete;
             RulesManager& operator=(const RulesManager&) = delete;
-
-            static RulesManager& get_instance();
-
+            static RulesManager& instance();
             template <typename T>
             T get_value(const std::string& key) const
             {
                 return rules_tree_.get<T>(key);
             }
-
-            uint16_t get_port(AudioRelay::PacketProtocol protocol) const;
+            uint16_t port(AudioRelay::PacketProtocol protocol) const;
             size_t find_biggest_mtu() const;
             std::optional<std::pair<SourceConfig, SourceConfig>> find_session_config(const boost::asio::ip::udp::endpoint& endpoint, AudioRelay::PacketProtocol protocol) const;
             bool is_codec_present(AudioTranscoding::PayloadType payload_type) const;
             const NetworkingPorts& listen_ports() const { return listen_ports_; }
-
             void reload(const std::string& path = "C:/Users/ofek/yd-project/VTM_engine/Rules.json");
             std::function<void()> on_reload;
 
@@ -69,7 +65,5 @@ namespace VTM
         };
     }
 }
-
-using namespace VTM::Config;
 
 #endif

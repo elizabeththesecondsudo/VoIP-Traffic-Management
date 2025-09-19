@@ -12,10 +12,8 @@ namespace VTM
 		public:
 			RtcpCompoundPacket(std::span<const uint8_t> packet);
 			~RtcpCompoundPacket() noexcept = default;
-
 			const std::vector<RtcpPacket>& compound_packet() const noexcept { return rtcp_compound_packet_; }
 			bool is_packet_compund_rtcp() const noexcept { return is_compound_rtcp_; }
-
 			friend std::ostream& operator<<(std::ostream&, const RtcpCompoundPacket&);
 
 		private:

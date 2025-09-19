@@ -35,13 +35,13 @@ namespace VTM
 
 			if (metadata_.padding_bytes > packet.size()) 
 			{
-				LOG_ERROR("Padding byte value exceeds packet size. Padding: " + std::to_string(metadata_.padding_bytes) + ", Packet size: " + std::to_string(packet.size()));
+				LOG_ERROR(std::format("Padding byte value exceeds packet size. Padding: {}, Packet size: {}", metadata_.padding_bytes, packet.size()));
 				return false;
 			}
 
 			if (packet.size() - metadata_.padding_bytes < kRtcpCommonHeaderSize)
 			{
-				LOG_ERROR("Packet too small after removing padding. Remaining: " + std::to_string(packet.size() - metadata_.padding_bytes) + ", Required: " + std::to_string(kRtcpCommonHeaderSize));
+				LOG_ERROR(std::format("Packet too small after removing padding. Remaining: {}, Required: {}", packet.size() - metadata_.padding_bytes, kRtcpCommonHeaderSize));
 				return false;
 			}
 
@@ -76,7 +76,7 @@ namespace VTM
 				type_info_ = App(type_info);
 				break;
 			default:
-				LOG_WARNING("Unknown RTCP packet type: " + std::to_string(header_.packet_type));
+				LOG_WARNING(std::format("Unknown RTCP packet type: {}", header_.packet_type));
 				type_info_ = std::monostate{};
 				break;
 			}

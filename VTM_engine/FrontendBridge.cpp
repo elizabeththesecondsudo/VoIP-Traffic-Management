@@ -1,5 +1,4 @@
 ﻿#include "FrontendBridge.h"
-#include <boost/beast/version.hpp>
 #include "Logger.h"
 #include "PacketProtocol.h"
 #include "RulesConfig.h"
@@ -19,13 +18,31 @@ namespace VTM
             return instance;
         }
 
+        void FrontendBridge::send(const boost::json::object& msg)
+        {
+            if (!websocket_stream_ || !websocket_stream_->is_open())
+            {
+                LOG_ERROR("Cannot send: WebSocket not ready");
+                return;
+            }
+
+            std::string serialized = boost::json::serialize(msg);
+            outgoing_messages_.push_back(std::move(serialized));
+
+            if (!writing_active_)
+            {
+                writing_active_ = true;
+                net::co_spawn(io_context_, writer_loop(), net::detached);
+            }
+        }
+
         FrontendBridge::FrontendBridge()
             : io_context_(),
             acceptor_(net::make_strand(io_context_),
-                tcp::endpoint{ tcp::v4(), RulesManager::get_instance().get_port(VTM::AudioRelay::PacketProtocol::WebSocket) })
+            tcp::endpoint{ tcp::v4(), Config::RulesManager::instance().port(AudioRelay::PacketProtocol::WebSocket) })
         {
-            do_accept();
-            io_context_thread_ = std::thread([=] { io_context_.run(); });
+            net::co_spawn(io_context_, accept_loop(), net::detached);
+            io_context_thread_ = std::thread([this] { io_context_.run(); });
         }
 
         FrontendBridge::~FrontendBridge() noexcept
@@ -34,150 +51,125 @@ namespace VTM
             beast::error_code ec;
             acceptor_.close(ec);
             io_context_.stop();
-            if (io_context_thread_.joinable()) io_context_thread_.join();
+            if (io_context_thread_.joinable())
+            {
+                io_context_thread_.join();
+            }
         }
 
-        void FrontendBridge::do_accept()
+        net::awaitable<void> FrontendBridge::accept_loop()
         {
-            acceptor_.async_accept(
-                net::make_strand(io_context_),
-                [=](beast::error_code error, tcp::socket socket)
+            while (true)
+            {
+                boost::system::error_code error;
+                tcp::socket socket = co_await acceptor_.async_accept(net::redirect_error(net::use_awaitable, error));
+
+                if (error)
                 {
-                    if (error)  LOG_ERROR("Accept error: " + error.message());
-                    else
-                    {
-                        LOG_INFO("TCP connection accepted from: " + socket.remote_endpoint().address().to_string());
-                        on_accept(std::move(socket));
-                    }
-                });
+                    LOG_ERROR(std::format("Accept error: {}", error.message()));
+                    continue;
+                }
+
+                LOG_INFO(std::format("TCP connection accepted from {}", socket.remote_endpoint().address().to_string()));
+                net::co_spawn(io_context_, websocket_session(std::move(socket)), net::detached);
+            }
         }
 
-        void FrontendBridge::on_accept(tcp::socket socket)
+        net::awaitable<void> FrontendBridge::websocket_session(tcp::socket socket)
         {
             websocket_stream_ = std::make_shared<websocket::stream<beast::tcp_stream>>(std::move(socket));
-            websocket_stream_->async_accept(
-                [=](beast::error_code error)
-                {
-                    if (error) LOG_ERROR("WebSocket handshake error: " + error.message());
-                    else
-                    {
-                        LOG_INFO("WebSocket handshake completed successfully");
-                        do_read();
-                    }
-                });
 
-            do_accept();
-        }
+            boost::system::error_code error;
+            co_await websocket_stream_->async_accept(net::redirect_error(net::use_awaitable, error));
 
-        void FrontendBridge::send(const boost::json::object& msg)
-        {
-            if (!websocket_stream_ || !websocket_stream_->is_open())
+            if (error)
             {
-                LOG_ERROR("Cannot send: WebSocket not ready or closed");
-                return;
+                LOG_ERROR(std::format("WebSocket handshake error: {}", error.message()));
+                co_return;
             }
 
-            std::string serialized = boost::json::serialize(msg);
-            LOG_DEBUG("Enqueuing message to send: " + serialized);
-            outgoing_message_queue_.push(std::move(serialized));
+            LOG_INFO("WebSocket handshake completed successfully");
 
-            if (!is_writing_)
+            net::co_spawn(io_context_, reader_loop(), net::detached);
+            net::co_spawn(io_context_, writer_loop(), net::detached);
+        }
+
+        net::awaitable<void> FrontendBridge::reader_loop()
+        {
+            while (true)
             {
-                LOG_DEBUG("Initiating async write...");
-                do_write();
+                boost::system::error_code error;
+                size_t bytes_transferred =
+                    co_await websocket_stream_->async_read(ws_read_buffer_, net::redirect_error(net::use_awaitable, error));
+
+                if (error)
+                {
+                    LOG_ERROR(std::format("Read error: {}", error.message()));
+                    co_return;
+                }
+
+                const std::string text = beast::buffers_to_string(ws_read_buffer_.data());
+                ws_read_buffer_.consume(bytes_transferred);
+
+                auto parsed = parse_json_object(text);
+                if (!parsed)
+                {
+                    LOG_ERROR(std::format("Invalid JSON: {} | raw: {}", parsed.error(), text));
+                    continue;
+                }
+
+                auto& obj = *parsed;
+                if (!obj.contains("type"))
+                {
+                    LOG_WARNING("Received JSON without type field");
+                    continue;
+                }
+
+                const std::string type = obj.at("type").as_string().c_str();
+                if (type == "ack")
+                {
+                    LOG_DEBUG("Received ACK");
+                }
+                else if (type == "error")
+                {
+                    const std::string reason = obj.if_contains("reason")
+                        ? obj.at("reason").as_string().c_str()
+                        : "unknown";
+                    LOG_WARNING(std::format("Frontend error: {}", reason));
+                }
+                else if (type == "config_reload" || type == "session_config_update")
+                {
+                    LOG_INFO("Received reload request -> reloading rules");
+                    Config::RulesManager::instance().reload();
+                }
+                else
+                {
+                    LOG_WARNING(std::format("Unknown message type: {}", type));
+                }
             }
         }
 
-        void FrontendBridge::do_write()
+        net::awaitable<void> FrontendBridge::writer_loop()
         {
-            is_writing_ = true;
-            websocket_stream_->async_write(
-                net::buffer(outgoing_message_queue_.front()),
-                [=](beast::error_code error, size_t bytes_transferred)
-                {
-                    if (error)
-                    {
-                        LOG_ERROR("Write error: " + error.message());
-                        outgoing_message_queue_ = std::queue<std::string>{};
-                        is_writing_ = false;
-                        return;
-                    }
-
-                    LOG_DEBUG("Message sent to frontend (" + std::to_string(bytes_transferred) + " bytes)");
-                    outgoing_message_queue_.pop();
-
-                    if (!outgoing_message_queue_.empty()) do_write();
-                    else is_writing_ = false;
-                });
-        }
-
-        void FrontendBridge::do_read()
-        {
-            if (!websocket_stream_ || !websocket_stream_->is_open())
+            while (!outgoing_messages_.empty())
             {
-                LOG_ERROR("Cannot read: WebSocket not ready or closed");
-                return;
+                std::string msg = std::move(outgoing_messages_.front());
+                outgoing_messages_.pop_front();
+
+                boost::system::error_code error;
+                co_await websocket_stream_->async_write(net::buffer(msg), net::redirect_error(net::use_awaitable, error));
+
+                if (error)
+                {
+                    LOG_ERROR(std::format("Write error: {}", error.message()));
+                    co_return;
+                }
+
+                LOG_DEBUG(std::format("Message sent to frontend ({} bytes)", msg.size()));
             }
 
-            websocket_stream_->async_read(
-                ws_read_buffer_,
-                [=](beast::error_code error, size_t bytes_transferred)
-                {
-                    if (error)
-                    {
-                        LOG_ERROR("Read error: " + error.message());
-                        return;
-                    }
-
-                    const std::string text = boost::beast::buffers_to_string(ws_read_buffer_.data());
-                    ws_read_buffer_.consume(bytes_transferred);
-
-                    auto parsed_result = parse_json_object(text);
-                    if (!parsed_result)
-                    {
-                        LOG_ERROR(parsed_result.error());
-                        LOG_ERROR("Message content: " + text);
-                        do_read();
-                        return;
-                    }
-
-                    auto& parsed = *parsed_result;
-                    if (!parsed.contains("type"))
-                    {
-                        LOG_WARNING("Received JSON message without type field: " + text);
-                        do_read();
-                        return;
-                    }
-
-                    std::string type = parsed.at("type").as_string().c_str();
-
-                    if (type == "ack")
-                    {
-                        LOG_DEBUG("Received ACK from frontend");
-                    }
-                    else if (type == "error")
-                    {
-                        std::string reason = parsed.if_contains("reason") ?
-                            parsed.at("reason").as_string().c_str() : "unknown";
-                        LOG_WARNING("Received error from frontend: " + reason);
-                    }
-                    else if (type == "config_reload")
-                    {
-                        LOG_INFO("Received config_reload -> Reloading rules");
-                        RulesManager::get_instance().reload();
-                    }
-                    else if (type == "session_config_update")
-                    {
-                        LOG_INFO("Received session_config_update -> Reloading session rules");
-                        RulesManager::get_instance().reload();
-                    }
-                    else
-                    {
-                        LOG_WARNING("Unknown JSON message type received: " + type);
-                    }
-
-                    do_read();
-                });
+            writing_active_ = false;
+            co_return;
         }
 
         std::expected<boost::json::object, std::string> FrontendBridge::parse_json_object(const std::string& text)
@@ -185,7 +177,7 @@ namespace VTM
             boost::system::error_code error;
             auto value = boost::json::parse(text, error);
 
-            if (error) return std::unexpected("Parse error: " + error.message());
+            if (error) return std::unexpected(std::format("Parse error: {}", error.message()));
 
             if (!value.is_object()) return std::unexpected("JSON is not an object");
 

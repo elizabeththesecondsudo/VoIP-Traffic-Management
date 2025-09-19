@@ -14,16 +14,7 @@ namespace VTM
             WebSocket
         };
 
-        inline std::string_view protocol_name(PacketProtocol protocol)  
-        {
-            switch (protocol)
-            {
-            case PacketProtocol::RTP: return "RTP"; break;
-            case PacketProtocol::RTCP: return "RTCP"; break;
-            case PacketProtocol::WebSocket: return "WebSocket"; break;
-            default: return "Unknown"; break;
-            }
-        }
+        std::string_view protocol_name(PacketProtocol protocol);
     }
 }
 

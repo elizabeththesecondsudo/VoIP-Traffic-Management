@@ -14,7 +14,7 @@ namespace VTM
         void SourceDescription::parse_data(std::span<const uint8_t> buffer, uint32_t count) 
         {
             size_t offset = 0;
-            LOG_DEBUG("Constructing SourceDescription with " + std::to_string(count) + " block(s).");
+            LOG_DEBUG(std::format("Constructing SourceDescription with {} block(s).", count));
             blocks_.reserve(count);
 
             for (uint32_t i = 0; i < count; ++i) 
@@ -22,7 +22,7 @@ namespace VTM
                 parse_sdes_block(buffer, offset);
                 if (!flag_)
                 {
-                    LOG_ERROR("Failed to parse SDES block #" + std::to_string(i + 1));
+                    LOG_ERROR(std::format("Failed to parse SDES block #{}", i + 1));
                     return;
                 }
             }
@@ -39,7 +39,7 @@ namespace VTM
 
             SdesBlock block;
             block.ssrc = Utils::read_uint32(buffer, offset);
-            LOG_DEBUG("SDES block SSRC: " + std::to_string(block.ssrc));
+            LOG_DEBUG(std::format("SDES block SSRC: {}", block.ssrc));
             offset += sizeof(uint32_t);
             size_t block_len = sizeof(uint32_t);
 
@@ -59,7 +59,7 @@ namespace VTM
                     break;
                 }
 
-                LOG_DEBUG("Parsed SDES item: type=" + std::to_string(item.type) + ", length=" + std::to_string(item.length));
+                LOG_DEBUG(std::format("Parsed SDES item: type={}, length={}", item.type, item.length));
                 block.items.push_back(std::move(item));
             }
 
@@ -102,7 +102,7 @@ namespace VTM
 
             if (item.type < static_cast<uint8_t>(SdesType::Cname) || item.type > static_cast<uint8_t>(SdesType::Priv))
             {
-                LOG_ERROR("Invalid SDES item type: " + std::to_string(item.type));
+                LOG_ERROR(std::format("Invalid SDES item type: {}", item.type));
                 flag_ = false;
                 return std::nullopt;
             }
@@ -119,7 +119,7 @@ namespace VTM
 
             if (!ensure_available(buffer, offset, item.length)) 
             {
-                LOG_ERROR("Not enough bytes for SDES item data. Length: " + std::to_string(item.length));
+                LOG_ERROR(std::format("Not enough bytes for SDES item data. Length: {}", item.length));
                 flag_ = false;
                 return std::nullopt;
             }

@@ -15,10 +15,8 @@ namespace VTM
 
 			ReceptionReport(std::span<const uint8_t> type_info, uint32_t count);
 			~ReceptionReport() noexcept = default;
-
 			uint32_t ssrc() const noexcept { return ssrc_; }
 			const std::vector<BlockReport>& block_reports() const noexcept { return block_reports_; }
-
 			friend std::ostream& operator<<(std::ostream& os, const ReceptionReport& report);
 
 		private:

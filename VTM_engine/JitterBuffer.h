@@ -17,14 +17,15 @@ namespace VTM
 		{
 		public:
 			static constexpr size_t kTopDelay = 40;
+			static constexpr size_t kTimingHistoryCount = DelayHistogram::kTimingHistoryCount;
 
 			struct JitterBufferPacket
 			{
-				std::shared_ptr<std::vector<uint8_t>> data = nullptr;
+				std::shared_ptr<std::vector<uint8_t>> data;
 				uint32_t timestamp = 0;
 				uint16_t sequence_number = 0;
 				uint32_t duration = 0;
-				std::unique_ptr<PacketParser::RtpPacket> rtp_obj = nullptr;
+				std::unique_ptr<PacketParser::RtpPacket> rtp_obj;
 				uint32_t arrival = 0;
 
 				JitterBufferPacket() = default;
@@ -38,7 +39,6 @@ namespace VTM
 
 			JitterBuffer(int delay_step = 160) noexcept;
 			~JitterBuffer() noexcept = default;
-
 			void push(std::shared_ptr<std::vector<uint8_t>> data, std::unique_ptr<PacketParser::RtpPacket> rtp_obj);
 			std::optional<JitterBufferPacket> pop(uint32_t desired_duration);
 			void advance_time();
@@ -83,7 +83,7 @@ namespace VTM
 			int consecutive_lost_packets_count_ = 0;
 			uint16_t last_returned_sequence_number_ = 0;
 			int arrival_tolerance_ts_ = 0;
-			std::unique_ptr<PlcHandler> concealer_ = nullptr;
+			std::unique_ptr<PlcHandler> concealer_;
 		};
 	}
 }

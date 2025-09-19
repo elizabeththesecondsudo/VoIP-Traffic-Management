@@ -15,9 +15,7 @@ namespace VTM
 		public:
 			Bye(std::span<const uint8_t> type_info, uint32_t count);
 			~Bye() noexcept = default;
-
 			const std::vector<uint32_t>& ssrcs() const noexcept { return ssrcs_; }
-
 			friend std::ostream& operator<<(std::ostream& os, const Bye& bye);
 
 		private:

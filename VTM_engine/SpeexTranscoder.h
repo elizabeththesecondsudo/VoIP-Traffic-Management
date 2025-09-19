@@ -19,10 +19,8 @@ namespace VTM
 			SpeexTranscoder& operator=(const SpeexTranscoder& other) = delete;
 			SpeexTranscoder(SpeexTranscoder&& other) noexcept;
 			SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept;
-
 			void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
 			void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
-
 			static uint8_t payload_type();
 			static int bitrate();
 			static int sampling_rate();

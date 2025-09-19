@@ -32,14 +32,11 @@ namespace VTM
 
 			Monitor(boost::uuids::uuid id, const AudioRelay::Endpoints& endpoints);
 			~Monitor() noexcept = default;
-
 			void handle_sr_packets(const PacketParser::RtcpPacket& sr_packet);
 			void handle_rr_packets(const PacketParser::RtcpPacket& rr_packet);
 			void handle_sdes_packets(const PacketParser::RtcpPacket& sdes_packet);
-
 			void update_receive_stats(size_t payload_size);
 			void set_ssrc(uint32_t ssrc);
-
 			uint32_t jitter_ts() const noexcept { return source_metrics_.jitter_ts; }
 			float jitter_ms() const noexcept { return source_metrics_.jitter_ms; }
 			float lost_rate() const noexcept { return source_metrics_.lost_rate; }

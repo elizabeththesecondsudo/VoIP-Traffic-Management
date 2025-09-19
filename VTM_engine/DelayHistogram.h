@@ -16,10 +16,8 @@ namespace VTM
 
             DelayHistogram() noexcept;
             ~DelayHistogram() noexcept = default;
-
             TimingHistory* operator[](size_t i) noexcept;
             const TimingHistory* operator[](size_t i) const noexcept;
-
             TimingHistory* front() noexcept;
             void rotate() noexcept;
             void reset() noexcept;

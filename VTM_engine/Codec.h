@@ -1,6 +1,10 @@
 #ifndef CODEC_H
 #define CODEC_H
 
+#include "string"
+#include "string_view"
+#include <variant>
+
 namespace VTM
 {
     namespace AudioTranscoding
@@ -16,25 +20,9 @@ namespace VTM
             Opus = 114
         };
 
-        enum class Bitrate
-        {
-            Ulaw = 64000,
-            Alaw = 64000,
-            Speex = 15000,
-            Opus = 16000
-        };
-
-        inline std::string_view codec_name(PayloadType pt)
-        {
-            switch (pt)
-            {
-            case PayloadType::Ulaw: return "Ulaw"; break;
-            case PayloadType::Alaw: return "Alaw"; break;
-            case PayloadType::Speex: return "Speex"; break;
-            case PayloadType::Opus:  return "Opus"; break;
-            default: return "Unknown"; break;
-            }
-        }
+        std::string_view codec_name(PayloadType pt);
+        PayloadType codec_from_string(const std::string& name);
+        int codec_bitrate(PayloadType pt);
     }
 }
 

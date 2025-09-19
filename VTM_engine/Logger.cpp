@@ -14,50 +14,69 @@ namespace VTM
 {
 	namespace Logging
 	{
-		namespace Logging = boost::log;
-		namespace Keywords = boost::log::keywords;
+		namespace logging = boost::log;
+		namespace keywords = boost::log::keywords;
 
 		Logger::Logger()
 		{
-			auto& rules = VTM::Config::RulesManager::get_instance();
+			auto& rules = Config::RulesManager::instance();
 			current_file_path_ = rules.get_value<std::string>("logging.file_path");
 			current_severity_ = rules.get_value<std::string>("logging.log_filter");
 
 			setup_sinks(current_file_path_);
 			set_severity_filter(current_severity_);
 
-			Logging::add_common_attributes();
-			Logging::core::get()->add_global_attribute("ThreadID", Logging::attributes::current_thread_id());
+			logging::add_common_attributes();
+			logging::core::get()->add_global_attribute("ThreadID", logging::attributes::current_thread_id());
 		}
 
-		Logger& Logger::get_instance()
+		Logger& Logger::instance()
 		{
 			static Logger instance;
 			return instance;
 		}
 
-		void Logger::set_severity_filter(std::string severity_level)
+		void Logger::set_severity_filter(const std::string& severity_level)
 		{
-			std::transform(severity_level.begin(), severity_level.end(), severity_level.begin(),
-				[](uint8_t c) { return std::tolower(c); });
+			std::string lowered = severity_level;
+			std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
 
-			Logging::core::get()->set_filter
+			logging::core::get()->set_filter
 			(
-				Logging::trivial::severity >=
+				logging::trivial::severity >=
 				(
-					severity_level == "trace" ? Logging::trivial::trace :
-					severity_level == "debug" ? Logging::trivial::debug :
-					severity_level == "info" ? Logging::trivial::info :
-					severity_level == "warning" ? Logging::trivial::warning :
-					severity_level == "error" ? Logging::trivial::error :
-					Logging::trivial::fatal
+					severity_level == "trace" ? logging::trivial::trace :
+					severity_level == "debug" ? logging::trivial::debug :
+					severity_level == "info" ? logging::trivial::info :
+					severity_level == "warning" ? logging::trivial::warning :
+					severity_level == "error" ? logging::trivial::error :
+					logging::trivial::fatal
 				)
+			);
+		}
+
+		void Logger::setup_sinks(const std::string& file_path)
+		{
+			logging::core::get()->remove_all_sinks();
+
+			logging::add_console_log
+			(
+				std::cout,
+				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
+			);
+
+			logging::add_file_log
+			(
+				keywords::file_name = file_path,
+				keywords::rotation_size = 10 * 1024 * 1024,
+				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
+				keywords::auto_flush = true
 			);
 		}
 
 		void Logger::reload_from_rules()
 		{
-			auto& rules = VTM::Config::RulesManager::get_instance();
+			auto& rules = Config::RulesManager::instance();
 			const auto new_file = rules.get_value<std::string>("logging.file_path");
 			const auto new_filter = rules.get_value<std::string>("logging.log_filter");
 
@@ -76,7 +95,10 @@ namespace VTM
 				current_severity_ = new_filter;
 			}
 
-			if (file_changed || filter_changed) LOG_INFO("Logger configuration reloaded: file=" + current_file_path_ + ", severity=" + current_severity_);
+			if (file_changed || filter_changed)
+			{
+				LOG_INFO("Logger configuration reloaded: file=" + current_file_path_ + ", severity=" + current_severity_);
+			}
 		}
 
 		void Logger::log_trace(std::string_view message)
@@ -107,25 +129,6 @@ namespace VTM
 		void Logger::log_fatal(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(fatal) << message;
-		}
-
-		void Logger::setup_sinks(const std::string& file_path)
-		{
-			Logging::core::get()->remove_all_sinks();
-
-			Logging::add_console_log
-			(
-				std::cout,
-				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
-			);
-
-			Logging::add_file_log
-			(
-				Keywords::file_name = file_path,
-				Keywords::rotation_size = 10 * 1024 * 1024,
-				Keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
-				Keywords::auto_flush = true
-			);
 		}
 	}
 }

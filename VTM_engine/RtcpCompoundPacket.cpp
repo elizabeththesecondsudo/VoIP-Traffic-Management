@@ -37,7 +37,7 @@ namespace VTM
             }
             if (first_packet_type != static_cast<uint8_t>(RtcpType::SR) && first_packet_type != static_cast<uint8_t>(RtcpType::RR)) 
             {
-                LOG_WARNING("First RTCP packet is not SR or RR. Found type: " + std::to_string(first_packet_type));
+                LOG_WARNING(std::format("First RTCP packet is not SR or RR. Found type: {}", first_packet_type));
                 return false;
             }
 
@@ -54,19 +54,19 @@ namespace VTM
                 // Validate RTCP header
                 if (version != RtpPacket::kRtpVersion) 
                 {
-                    LOG_ERROR("Invalid RTCP version: " + std::to_string(version));
+                    LOG_ERROR(std::format("Invalid RTCP version: {}", version));
                     return false;
                 }
 
                 if (type < static_cast<uint8_t>(RtcpType::SR) || type > static_cast<uint8_t>(RtcpType::APP))
                 {
-                    LOG_ERROR("Invalid RTCP packet type: " + std::to_string(type));
+                    LOG_ERROR(std::format("Invalid RTCP packet type: {}", type));
                     return false;
                 }                
                 
                 if (offset + packet_length > packet.size()) 
                 {
-                    LOG_ERROR("RTCP packet length exceeds buffer. Offset: " + std::to_string(offset) + ", Length: " + std::to_string(packet_length));
+                    LOG_ERROR(std::format("RTCP packet length exceeds buffer. Offset: {}, Length: {}", offset, packet_length));
                     return false;
                 }
 
@@ -77,17 +77,16 @@ namespace VTM
             // Ensure all bytes were consumed
             if (offset != packet.size()) 
             {
-                LOG_ERROR("RTCP packet parsing ended with trailing data. Offset: " + std::to_string(offset) + ", Packet size: " + std::to_string(packet.size()));
+                LOG_ERROR(std::format("RTCP packet parsing ended with trailing data. Offset: {}, Packet size: {}", offset, packet.size()));
                 return false;
             }
 
-            LOG_DEBUG("Detected " + std::to_string(valid_packets) + " valid RTCP packets in compound.");
+            LOG_DEBUG(std::format("Detected {} valid RTCP packets in compound.", valid_packets));
             // Pre-allocate for actual parsing later
             rtcp_compound_packet_.reserve(valid_packets);
 
             return true;
         }
-
 
         void RtcpCompoundPacket::parse_rtcp_compound(std::span<const uint8_t> packet)
         {
@@ -108,7 +107,6 @@ namespace VTM
                     break;
                 }
 
-                LOG_DEBUG("Parsed RTCP packet #" + std::to_string(packet_index) + " of length " + std::to_string(packet_length) + " bytes.");
                 offset += rtcp_packet.packet_length();
                 rtcp_compound_packet_.push_back(std::move(rtcp_packet));
             }

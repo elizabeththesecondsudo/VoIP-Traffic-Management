@@ -28,11 +28,11 @@ namespace VTM
             const auto& sr = *sr_opt;
 
             LOG_DEBUG("Handling RTCP SR packet");
-            LOG_DEBUG("  NTP Seconds: " + std::to_string(sr.NTP_seconds()));
-            LOG_DEBUG("  NTP Fraction: " + std::to_string(sr.NTP_fraction()));
-            LOG_DEBUG("  RTP Timestamp: " + std::to_string(sr.RTP_timestamp()));
-            LOG_DEBUG("  Packets Sent: " + std::to_string(sr.packets_sent()));
-            LOG_DEBUG("  Octets Sent: " + std::to_string(sr.octets_sent()));
+            LOG_DEBUG(std::format("  NTP Seconds: {}", sr.NTP_seconds()));
+            LOG_DEBUG(std::format("  NTP Fraction: {}", sr.NTP_fraction()));
+            LOG_DEBUG(std::format("  RTP Timestamp: {}", sr.RTP_timestamp()));
+            LOG_DEBUG(std::format("  Packets Sent: {}", sr.packets_sent()));
+            LOG_DEBUG(std::format("  Octets Sent: {}", sr.octets_sent()));
 
             uint32_t sr_packets_sent = sr.packets_sent();
             uint32_t sr_octets_sent = sr.octets_sent();
@@ -64,15 +64,18 @@ namespace VTM
 
             for (auto const& block : blocks)
             {
-                if (block.ssrc != ssrc_) continue;
+                if (block.ssrc != ssrc_)
+                {
+                    continue;
+                }
 
                 LOG_DEBUG("Block Report:");
-                LOG_DEBUG("  Fraction Lost: " + std::to_string(block.fraction_lost));
-                LOG_DEBUG("  Total Lost: " + std::to_string(block.total_lost));
-                LOG_DEBUG("  Last Sequence Number: " + std::to_string(block.last_seq));
-                LOG_DEBUG("  Jitter: " + std::to_string(block.jitter));
-                LOG_DEBUG("  Last SR Time: " + std::to_string(block.last_SR_time));
-                LOG_DEBUG("  Delay Since Last SR: " + std::to_string(block.delay_since_SR));
+                LOG_DEBUG(std::format("  Fraction Lost: {}", block.fraction_lost));
+                LOG_DEBUG(std::format("  Total Lost: {}", block.total_lost));
+                LOG_DEBUG(std::format("  Last Sequence Number: {}", block.last_seq));
+                LOG_DEBUG(std::format("  Jitter: {}", block.jitter));
+                LOG_DEBUG(std::format("  Last SR Time: {}", block.last_SR_time));
+                LOG_DEBUG(std::format("  Delay Since Last SR: {}", block.delay_since_SR));
 
                 //m_sourceMetrics.lost_rate = static_cast<float>(block.fraction_lost) * 100.0f / 256.0f;
                 source_metrics_.jitter_ts = block.jitter;
@@ -103,15 +106,18 @@ namespace VTM
 
             for (auto const& block : blocks)
             {
-                if (block.ssrc != ssrc_) continue;
+                if (block.ssrc != ssrc_)
+                {
+                    continue;
+                }
 
                 LOG_DEBUG("Block Report:");
-                LOG_DEBUG("  Fraction Lost: " + std::to_string(block.fraction_lost));
-                LOG_DEBUG("  Total Lost: " + std::to_string(block.total_lost));
-                LOG_DEBUG("  Last Sequence Number: " + std::to_string(block.last_seq));
-                LOG_DEBUG("  Jitter: " + std::to_string(block.jitter));
-                LOG_DEBUG("  Last SR Time: " + std::to_string(block.last_SR_time));
-                LOG_DEBUG("  Delay Since Last SR: " + std::to_string(block.delay_since_SR));
+                LOG_DEBUG(std::format("  Fraction Lost: {}", block.fraction_lost));
+                LOG_DEBUG(std::format("  Total Lost: {}", block.total_lost));
+                LOG_DEBUG(std::format("  Last Sequence Number: {}", block.last_seq));
+                LOG_DEBUG(std::format("  Jitter: {}", block.jitter));
+                LOG_DEBUG(std::format("  Last SR Time: {}", block.last_SR_time));
+                LOG_DEBUG(std::format("  Delay Since Last SR: {}", block.delay_since_SR));
 
                 source_metrics_.lost_rate = static_cast<float>(block.fraction_lost) * 100.0f / 256.0f;
                 source_metrics_.jitter_ts = block.jitter;
@@ -137,21 +143,27 @@ namespace VTM
 
             for (auto const& block : sdes.blocks())
             {
-                if (block.ssrc != ssrc_) continue;
+                if (block.ssrc != ssrc_)
+                {
+                    continue;
+                }
 
                 for (auto const& item : block.items)
                 {
-                    if (item.type != static_cast<uint8_t>(PacketParser::SourceDescription::SdesType::Cname)) continue;
+                    if (item.type != static_cast<uint8_t>(PacketParser::SourceDescription::SdesType::Cname))
+                    {
+                        continue;
+                    }
 
                     std::string new_cname(item.data.begin(), item.data.end());
 
-                    if (cname_.empty()) cname_ = new_cname;
+                    if (cname_.empty())
+                    {
+                        cname_ = new_cname;
+                    }
                     else if (cname_ != new_cname)
                     {
-                        LOG_INFO("CNAME for SSRC " + std::to_string(ssrc_)
-                            + " changed from '" + cname_
-                            + "' to '" + new_cname + "'");
-
+                        LOG_INFO(std::format("CNAME for SSRC {} changed from '{}' to '{}'", ssrc_, cname_, new_cname));
                         std::string old = std::move(cname_);
                         cname_ = std::move(new_cname);
                     }
@@ -207,11 +219,10 @@ namespace VTM
             // Compute percentage
             source_metrics_.lost_rate = 100.0f * static_cast<float>(lost) / static_cast<float>(total_sent);
 
-            LOG_WARNING("Updated lost rate: "
-                + std::to_string(source_metrics_.lost_rate)
-                + "% | PacketsReceived=" + std::to_string(received)
-                + " TotalSent=" + std::to_string(total_sent)
-                + " TotalLost=" + std::to_string(lost));
+            LOG_WARNING(std::format(
+                "Updated lost rate: {:.2f}% | PacketsReceived={} TotalSent={} TotalLost={}",
+                source_metrics_.lost_rate, received, total_sent, lost
+            ));
         }
 	}
 }

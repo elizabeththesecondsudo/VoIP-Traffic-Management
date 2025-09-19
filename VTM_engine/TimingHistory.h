@@ -12,11 +12,9 @@ namespace VTM
 		public:
 			TimingHistory() noexcept;
 			~TimingHistory() noexcept = default;
-
 			void reset() noexcept;
 			void record_timing(int16_t timing);
 			void shift_timings(int16_t amount) noexcept;
-
 			size_t total_timings_observed() const noexcept { return total_timings_observed_; }
 			const std::deque<int>& timings() const noexcept { return timings_; }
 

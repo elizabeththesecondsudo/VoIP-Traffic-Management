@@ -55,7 +55,7 @@ namespace VTM
 
         int AlawTranscoder::bitrate()
         {
-            return static_cast<int>(Bitrate::Alaw);
+            return codec_bitrate(PayloadType::Alaw);
         }
 
         int AlawTranscoder::sampling_rate()
@@ -87,7 +87,10 @@ namespace VTM
             pcm_value >>= 3;
 
             // Select mask based on sign and normalize magnitude
-            if (pcm_value > 0) sign_mask = 0xD5; // Positive sign pattern
+            if (pcm_value > 0)
+            {
+                sign_mask = 0xD5; // Positive sign pattern
+            }
             else
             {
                 sign_mask = 0x55; // Negative sign pattern

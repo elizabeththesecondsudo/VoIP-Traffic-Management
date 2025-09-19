@@ -14,7 +14,6 @@ namespace VTM
         public:
             AudioSender(SocketRegistry& socket_registry) noexcept;
             ~AudioSender() noexcept = default;
-
             void send_packet(PacketProtocol protocol, std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& destination_endpoint);
 
         private:

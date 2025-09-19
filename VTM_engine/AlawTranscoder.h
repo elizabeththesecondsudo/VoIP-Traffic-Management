@@ -13,11 +13,9 @@ namespace VTM
         public:
             AlawTranscoder() noexcept = default;
             ~AlawTranscoder() noexcept = default;
-
             void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
             void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
             static void initialize_lookup_tables() noexcept;
-
             static uint8_t payload_type();
             static int bitrate();
             static int sampling_rate();

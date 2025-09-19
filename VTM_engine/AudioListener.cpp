@@ -2,87 +2,93 @@
 #include "Logger.h"
 #include "Typedefs.h"
 
-namespace VTM 
+namespace VTM
 {
-    namespace AudioRelay 
+    namespace AudioRelay
     {
         AudioListener::AudioListener(net::io_context& io_context, SocketRegistry& socket_registry)
-            : io_context_(io_context), socket_registry_(socket_registry), session_manager_(io_context),
-            max_receive_size_(RulesManager::get_instance().find_biggest_mtu())
+            : io_context_(io_context),
+            socket_registry_(socket_registry),
+            session_manager_(io_context),
+            max_receive_size_(Config::RulesManager::instance().find_biggest_mtu()),
+            rtp_recv_buffer_(max_receive_size_, 0),
+            rtcp_recv_buffer_(max_receive_size_, 0)
         {
             LOG_INFO("Initializing VoIP Traffic Management...");
 
-            start_receives(PacketProtocol::RTP);
-            start_receives(PacketProtocol::RTCP);
+            net::co_spawn(io_context_, receive_loop(PacketProtocol::RTP, rtp_recv_buffer_), net::detached);
+            net::co_spawn(io_context_, receive_loop(PacketProtocol::RTCP, rtcp_recv_buffer_), net::detached);
         }
 
         void AudioListener::rebuild_receivers()
         {
             LOG_INFO("Rebuilding AudioListener receivers...");
 
-            const size_t new_mtu = RulesManager::get_instance().find_biggest_mtu();
+            const size_t new_mtu = Config::RulesManager::instance().find_biggest_mtu();
 
-            if (new_mtu != max_receive_size_) 
+            if (new_mtu != max_receive_size_)
             {
-                LOG_INFO("Max receive size (MTU) updated from " + std::to_string(max_receive_size_) + " to " + std::to_string(new_mtu));
-                max_receive_size_ = new_mtu;
+                LOG_INFO(std::format("Max receive size (MTU) updated from {} to {}", max_receive_size_, new_mtu));
+                max_receive_size_ = new_mtu;       
+                rtp_recv_buffer_.resize(new_mtu, 0);
+                rtcp_recv_buffer_.resize(new_mtu, 0);
             }
-            else LOG_DEBUG("Max receive size (MTU) unchanged at " + std::to_string(max_receive_size_));
-
-            start_receives(PacketProtocol::RTP);
-            start_receives(PacketProtocol::RTCP);
-        }
-
-        void AudioListener::start_receives(PacketProtocol protocol)
-        {
-            auto socket = socket_registry_.get_socket(protocol);
-
-            if (!socket) 
+            else
             {
-                LOG_ERROR("No socket available for protocol " + std::string(protocol_name(protocol)));
-                return;
+                LOG_DEBUG(std::format("Max receive size (MTU) unchanged at {}", max_receive_size_));
             }
 
-            receive_loop(protocol, socket);
+            net::co_spawn(io_context_, receive_loop(PacketProtocol::RTP, rtp_recv_buffer_), net::detached);
+            net::co_spawn(io_context_, receive_loop(PacketProtocol::RTCP, rtcp_recv_buffer_), net::detached);
         }
 
-        void AudioListener::receive_loop(PacketProtocol protocol, std::shared_ptr<udp::socket> socket)
+        net::awaitable<void> AudioListener::receive_loop(PacketProtocol protocol, std::vector<uint8_t>& recv_buffer)
         {
-            auto buffer = std::make_shared<std::vector<uint8_t>>(max_receive_size_);
+            auto socket = socket_registry_.socket(protocol);
+            if (!socket)
+            {
+                LOG_ERROR(std::format("No socket available for protocol {}", protocol_name(protocol)));
+                co_return;
+            }
 
-            udp::endpoint& remote_endpoint_ref = (protocol == PacketProtocol::RTP) ? rtp_remote_endpoint_
-                : rtcp_remote_endpoint_;
+            udp::endpoint remote_endpoint;
 
-            socket->async_receive_from(net::buffer(*buffer), remote_endpoint_ref,
-                [=](const boost::system::error_code& error, size_t bytes_transferred)
+            while (true)
+            {
+                boost::system::error_code error;
+                size_t bytes_transferred = co_await socket->async_receive_from(
+                    net::buffer(recv_buffer),
+                    remote_endpoint,
+                    net::redirect_error(net::use_awaitable, error));
+
+                if (error)
                 {
-                    receive_loop(protocol, socket);
+                    LOG_ERROR(std::format("{} receive error: {}", protocol_name(protocol), error.message()));
+                    continue; 
+                }
 
-                    if (error)
-                    {
-                        LOG_ERROR(std::string(protocol_name(protocol)) + " receive error: " + error.message());
-                        return;
-                    }
+                auto buffer = std::make_shared<std::vector<uint8_t>>(
+                    recv_buffer.begin(),
+                    recv_buffer.begin() + bytes_transferred);
 
-                    buffer->resize(bytes_transferred);
+                LOG_DEBUG(std::format("Received {} packet of {} bytes from {}:{}",
+                    protocol_name(protocol),
+                    bytes_transferred,
+                    remote_endpoint.address().to_string(),
+                    remote_endpoint.port()));
 
-                    const auto& endpoint = (protocol == PacketProtocol::RTP) ? rtp_remote_endpoint_
-                        : rtcp_remote_endpoint_;
-
-                    LOG_DEBUG("Received " + std::string(protocol_name(protocol)) + " packet of " +
-                        std::to_string(bytes_transferred) + " bytes from " +
-                        endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
-
-                    if (session_manager_.ensure_session(endpoint, protocol))
-                    {
-                        session_manager_.dispatch_packet_to_session(endpoint, buffer, protocol);
-                    }
-                    else 
-                    {
-                        LOG_WARNING(std::string(protocol_name(protocol)) + " packet from unknown source: " +
-                            endpoint.address().to_string() + ":" + std::to_string(endpoint.port()));
-                    }
-                });
+                if (session_manager_.ensure_session(remote_endpoint, protocol))
+                {
+                    session_manager_.dispatch_packet_to_session(remote_endpoint, buffer, protocol);
+                }
+                else
+                {
+                    LOG_WARNING(std::format("{} packet from unknown source: {}:{}",
+                        protocol_name(protocol),
+                        remote_endpoint.address().to_string(),
+                        remote_endpoint.port()));
+                }
+            }
         }
     }
 }

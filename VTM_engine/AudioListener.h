@@ -8,31 +8,34 @@
 #include "SessionManager.h"
 #include "PacketProtocol.h"
 #include "RulesConfig.h"
+#include <boost/asio/awaitable.hpp>
+#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
+#include <boost/asio/use_awaitable.hpp>
 
-namespace VTM 
+
+namespace VTM
 {
-    namespace AudioRelay 
+    namespace AudioRelay
     {
-        class AudioListener 
+        class AudioListener
         {
         public:
             AudioListener(boost::asio::io_context& io_context, SocketRegistry& socket_registry);
             ~AudioListener() noexcept = default;
-
             void rebuild_receivers();
 
         private:
-            void start_receives(PacketProtocol protocol);
-            void receive_loop(PacketProtocol protocol, std::shared_ptr<boost::asio::ip::udp::socket> socket);
+            boost::asio::awaitable<void> receive_loop(PacketProtocol protocol, std::vector<uint8_t>& recv_buffer);
 
             boost::asio::io_context& io_context_;
             SocketRegistry& socket_registry_;
             SessionManager session_manager_;
-            size_t max_receive_size_ = 0;
-            boost::asio::ip::udp::endpoint rtp_remote_endpoint_;
-            boost::asio::ip::udp::endpoint rtcp_remote_endpoint_;
+            size_t max_receive_size_;
+            std::vector<uint8_t> rtp_recv_buffer_;
+            std::vector<uint8_t> rtcp_recv_buffer_;
         };
     }
-} 
+}
 
 #endif // !AUDIO_LISTENER_H

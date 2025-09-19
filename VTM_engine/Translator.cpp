@@ -2,6 +2,8 @@
 #include "Logger.h"
 #include "PacketProtocol.h"
 #include "Typedefs.h"
+#include "RtpPacketEditor.h"
+#include "RtcpPacketEditor.h"
 
 namespace VTM
 {
@@ -10,90 +12,76 @@ namespace VTM
         AudioRelay::AudioSender* Translator::sender_ = nullptr;
 
         Translator::Translator(const SourceConfigPair& config_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id)
-            :session_endpoints_(endpoints), session_id_(id)
+            : session_endpoints_(endpoints), session_id_(id), transcoding_enabled_(config_pair.first.codec != config_pair.second.codec),
+            codec_a_to_b_(
+                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_from_string(config_pair.first.codec))),
+            codec_b_to_a_(
+                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_from_string(config_pair.second.codec)))
         {
-            const auto& config_a = config_pair.first;
-            const auto& config_b = config_pair.second;
-
-            if (config_a.codec == config_b.codec)
+            if (!transcoding_enabled_)
             {
-                transcoding_enabled_ = false;
-                codec_a_to_b_ = std::monostate{};
-                codec_b_to_a_ = std::monostate{};
-                return;
+                LOG_DEBUG("Transcoding disabled: both sides use the same codec.");
             }
-
-            codec_a_to_b_ = make_transcoder_for(config_a);
-            codec_b_to_a_ = make_transcoder_for(config_b);
-
-            pcm_buffer_a_to_b_.resize(config_a.max_packet_size, 0);
-            pcm_buffer_b_to_a_.resize(config_b.max_packet_size, 0);
-        }
-
-        CodecVariant Translator::make_transcoder_for(const RulesManager::SourceConfig& config)
-        {
-            if (config.codec == "Ulaw") return UlawTranscoder();
-            else if (config.codec == "Alaw") return AlawTranscoder();
-            else if (config.codec == "Speex") return SpeexTranscoder();
-            else if (config.codec == "Opus") return OpusTranscoder();
-            else throw std::invalid_argument("Unsupported codec: " + config.codec);
         }
 
         void Translator::transcode(std::shared_ptr<std::vector<uint8_t>> packet, std::unique_ptr<PacketParser::RtpPacket> rtp_obj, const udp::endpoint& from_endpoint)
         {
             if (from_endpoint == session_endpoints_.A.rtp)
             {
-                LOG_DEBUG("Received RTP from A. Packet size: " + std::to_string(packet->size()));
+                LOG_DEBUG(std::format("Received RTP from A. Packet size: {}", packet->size()));
 
                 if (transcoding_enabled_)
                 {
                     LOG_DEBUG("Transcoding from A to B...");
-                    transcode_and_forward(*packet, std::move(rtp_obj), codec_a_to_b_, codec_b_to_a_, tx_counters_.A);
+                    transcode_and_forward(*packet, std::move(rtp_obj), codec_a_to_b_, codec_b_to_a_, stats_a_);
                 }
-                else LOG_DEBUG("Transcoding is inactive. Forwarding without processing.");
+                else
+                {
+                    LOG_DEBUG("Transcoding is inactive. Forwarding without processing.");
+                }
 
                 send_rtp(packet, session_endpoints_.B.rtp);
             }
             else if (from_endpoint == session_endpoints_.B.rtp)
             {
-                LOG_DEBUG("Received RTP from B. Packet size: " + std::to_string(packet->size()));
+                LOG_DEBUG(std::format("Received RTP from B. Packet size: {}", packet->size()));
 
                 if (transcoding_enabled_)
                 {
                     LOG_DEBUG("Transcoding from B to A...");
-                    transcode_and_forward(*packet, std::move(rtp_obj), codec_b_to_a_, codec_a_to_b_, tx_counters_.B);
+                    transcode_and_forward(*packet, std::move(rtp_obj), codec_b_to_a_, codec_a_to_b_, stats_b_);
                 }
-                else LOG_DEBUG("Transcoding is inactive. Forwarding without processing.");
+                else
+                {
+                    LOG_DEBUG("Transcoding is inactive. Forwarding without processing.");
+                }
 
                 send_rtp(packet, session_endpoints_.A.rtp);
             }
-            else LOG_WARNING("Unknown RTP source. Ignoring packet.");
+            else
+            {
+                LOG_WARNING("Unknown RTP source. Ignoring packet.");
+            }
         }
 
 
         void Translator::transcode_and_forward(std::vector<uint8_t>& packet, std::unique_ptr<PacketParser::RtpPacket> rtp,
-            CodecVariant& from_codec, CodecVariant& to_codec, TxCounters& counters)
+            CodecVariant& from_codec, CodecVariant& to_codec, Qos::TxStatistics& stats)
         {
-            std::vector<int16_t>& active_pcm_buffer =
-                (&from_codec == &codec_a_to_b_) ? pcm_buffer_a_to_b_ : pcm_buffer_b_to_a_;
-
-            active_pcm_buffer.clear();
-
-            auto start = packet.begin() + rtp->payload_offset();
-            auto end = packet.end() - rtp->number_of_padding_bytes();
-            std::vector<uint8_t> raw_payload(start, end);
+            std::vector<int16_t> pcm_buffer;
+            auto raw_payload = rtp->payload();
 
             std::visit([&](auto& from) 
             {
                 using T = std::decay_t<decltype(from)>;
-                if constexpr (!std::is_same_v<T, std::monostate>) from.decode(raw_payload, active_pcm_buffer);
+                if constexpr (!std::is_same_v<T, std::monostate>) from.decode(raw_payload, pcm_buffer);
                 else LOG_WARNING("decode() called on monostate codec");
             }, from_codec);
 
             std::visit([&](auto& to) 
             {
                 using T = std::decay_t<decltype(to)>;
-                if constexpr (!std::is_same_v<T, std::monostate>) to.encode(raw_payload, active_pcm_buffer);
+                if constexpr (!std::is_same_v<T, std::monostate>) to.encode(raw_payload, pcm_buffer);
                 else 
                 {
                     LOG_WARNING("encode() called on monostate codec");
@@ -112,67 +100,57 @@ namespace VTM
                 }
             }, to_codec);
 
-            packet.erase(start, end);
-            packet.insert(start, raw_payload.begin(), raw_payload.end());
+            PacketHandler::RtpPacketEditor::replace_payload(packet, *rtp, raw_payload);
+            PacketHandler::RtpPacketEditor::update_payload_type(packet, new_payload_type, rtp->marker());
 
-            counters.bytes_sent += raw_payload.size();
-            counters.packets_sent++;
-
-            update_payload_type(packet, new_payload_type, rtp->marker());
-            LOG_DEBUG("Packet transcoded. New payload size: " + std::to_string(raw_payload.size()));
-        }
-
-        void Translator::update_payload_type(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept
-        {
-            packet[1] = (marker << 7) | (payload_type & 0x7F);
-            LOG_DEBUG("Updated RTP payload type to: " + std::to_string(payload_type));
+            stats.on_packet_sent(packet.size());
+            LOG_DEBUG(std::format("Packet transcoded. New payload size: {}", raw_payload.size()));
         }
 
         void Translator::update_and_forward_rtcp(std::shared_ptr<std::vector<uint8_t>> rtcp_packet, const PacketParser::RtcpCompoundPacket& rtcp_obj, const udp::endpoint& from)
         {
-            if (transcoding_enabled_)
-            {
-                const auto& src_net = (from == session_endpoints_.A.rtp ? tx_counters_.A : tx_counters_.B);
-                const uint32_t bytes_sent = src_net.bytes_sent;
-                size_t offset = 0;
-                const auto& compound = rtcp_obj.compound_packet();
-
-                for (const auto& packet : compound)
-                {
-                    if (packet.type() == PacketParser::RtcpPacket::RtcpType::SR)
-                    {
-                        (*rtcp_packet)[offset + 24] = static_cast<uint8_t>((bytes_sent >> 24) & 0xFF);
-                        (*rtcp_packet)[offset + 25] = static_cast<uint8_t>((bytes_sent >> 16) & 0xFF);
-                        (*rtcp_packet)[offset + 26] = static_cast<uint8_t>((bytes_sent >> 8) & 0xFF);
-                        (*rtcp_packet)[offset + 27] = static_cast<uint8_t>((bytes_sent) & 0xFF);
-                    }
-
-                    offset += packet.packet_length();
-                }
-            }
-
             if (from == session_endpoints_.A.rtcp)
             {
-                LOG_DEBUG("Forwarding RTCP from A to B.");
-                send_rtcp(rtcp_packet, session_endpoints_.B.rtp);
+                if (transcoding_enabled_)
+                {
+                    PacketHandler::RtcpPacketEditor::update_sender_report(*rtcp_packet, rtcp_obj, stats_a_);
+                }
+
+                send_rtcp(rtcp_packet, session_endpoints_.B.rtcp);
+                return;
             }
-            else if (from == session_endpoints_.B.rtp)
+
+            if (from == session_endpoints_.B.rtcp)
             {
-                LOG_DEBUG("Forwarding RTCP from B to A.");
+                if (transcoding_enabled_)
+                {
+                    PacketHandler::RtcpPacketEditor::update_sender_report(*rtcp_packet, rtcp_obj, stats_b_);
+                }
+
                 send_rtcp(rtcp_packet, session_endpoints_.A.rtcp);
+                return;
             }
+
+            LOG_WARNING("Received RTCP from unknown endpoint, dropping packet.");
         }
+
 
         void Translator::send_rtp(std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& target)
         {
-            LOG_DEBUG("Sending RTP packet. Size: " + std::to_string(packet->size()));
-            if (sender_) sender_->send_packet(AudioRelay::PacketProtocol::RTP, packet, target);
+            LOG_DEBUG(std::format("Sending RTP packet. Size: {}", packet->size()));
+            if (sender_)
+            {
+                sender_->send_packet(AudioRelay::PacketProtocol::RTP, packet, target);
+            }
         }
 
         void Translator::send_rtcp(std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& target)
         {
-            LOG_DEBUG("Sending RTCP packet. Size: " + std::to_string(packet->size()));
-            if (sender_) sender_->send_packet(AudioRelay::PacketProtocol::RTCP, packet, target);
+            LOG_DEBUG(std::format("Sending RTCP packet. Size: {}", packet->size()));
+            if (sender_)
+            {
+                sender_->send_packet(AudioRelay::PacketProtocol::RTCP, packet, target);
+            }
         }
 
         void Translator::set_sender(AudioRelay::AudioSender* send)

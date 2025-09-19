@@ -20,11 +20,9 @@ namespace VTM
 
 			App(std::span<const uint8_t> type_info);
 			~App() noexcept = default;
-
 			uint32_t ssrc() const noexcept { return ssrc_; }
 			std::string app_name() const { return std::string(app_name_.begin(), app_name_.end()); }
 			const std::vector<uint8_t>& app_data() const noexcept { return app_data_; }
-
 			friend std::ostream& operator<<(std::ostream& os, const App& app);
 
 		private:

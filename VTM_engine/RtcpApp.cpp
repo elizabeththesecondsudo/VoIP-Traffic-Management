@@ -22,13 +22,13 @@ namespace VTM
 		{
 			if (type_info.size() < kRtcpAppAddHeaderSize)
 			{
-				LOG_ERROR("RTCP App packet header too short. Expected at least " + std::to_string(kRtcpAppAddHeaderSize) + " bytes, got " + std::to_string(type_info.size()));
+				LOG_ERROR(std::format("RTCP App packet header too short. Expected at least {} bytes, got {}", kRtcpAppAddHeaderSize, type_info.size()));
 				flag_ = false;
 				return;
 			}
 
 			ssrc_ = Utils::read_uint32(type_info, 0);
-			LOG_DEBUG("Parsed SSRC: " + std::to_string(ssrc_));
+			LOG_DEBUG(std::format("Parsed SSRC: {}", ssrc_));
 		}
 
 		void App::parse_application_data(std::span<const uint8_t> type_info)
@@ -47,20 +47,20 @@ namespace VTM
 				app_name_[i] = type_info[offset + i];
 			}
 
-			LOG_DEBUG("Parsed App Name: " + std::string(app_name_.begin(), app_name_.end()));
+			LOG_DEBUG(std::format("Parsed App Name: {}", std::string(app_name_.begin(), app_name_.end())));
 
 			offset += app_name_.size();
 			size_t data_size = type_info.size() - offset;
 
 			if (data_size % sizeof(uint32_t) != 0)
 			{
-				LOG_ERROR("RTCP App packet data not aligned to 32-bit words. Data size: " + std::to_string(data_size));
+				LOG_ERROR(std::format("RTCP App packet data not aligned to 32-bit words. Data size: {}", data_size));
 				flag_ = false;
 				return;
 			}
 
 			app_data_.assign(type_info.begin() + offset, type_info.end());
-			LOG_DEBUG("App Data parsed. Total data bytes: " + std::to_string(app_data_.size()));
+			LOG_DEBUG(std::format("App Data parsed. Total data bytes: {}", app_data_.size()));
 		}
 
 		std::ostream& operator<<(std::ostream& os, const App& app)

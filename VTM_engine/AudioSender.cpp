@@ -13,10 +13,10 @@ namespace VTM
 
         void AudioSender::send_packet(PacketProtocol protocol, std::shared_ptr<std::vector<uint8_t>> packet, const udp::endpoint& destination_endpoint)
         {
-            auto socket = socket_registry_.get_socket(protocol);
+            auto socket = socket_registry_.socket(protocol);
             if (!socket) 
             {
-                LOG_WARNING(std::string(protocol_name(protocol)) + " socket is not available");
+                LOG_WARNING(std::format("{} socket is not available", protocol_name(protocol)));
                 return;
             }
 
@@ -25,13 +25,15 @@ namespace VTM
                 {
                     if (error)
                     {
-                        LOG_ERROR(std::string(protocol_name(protocol)) + " send error: " + error.message());
+                        LOG_ERROR(std::format("{} send error: {}", protocol_name(protocol), error.message()));
                     }
                     else 
                     {
-                        LOG_DEBUG("Sent " + std::string(protocol_name(protocol)) + " packet of " +
-                            std::to_string(bytes_sent) + " bytes to " +
-                            destination_endpoint.address().to_string() + ":" + std::to_string(destination_endpoint.port()));
+                        LOG_DEBUG(std::format("Sent {} packet of {} bytes to {}:{}",
+                            protocol_name(protocol),
+                            bytes_sent,
+                            destination_endpoint.address().to_string(),
+                            destination_endpoint.port()));
                     }
                 });
         }

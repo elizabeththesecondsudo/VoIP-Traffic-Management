@@ -8,7 +8,7 @@ namespace VTM
 {
 	namespace net = boost::asio;
 	using udp = boost::asio::ip::udp;
-	using SourceConfigPair = std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>;
+	using SourceConfigPair = std::pair<Config::RulesManager::SourceConfig, Config::RulesManager::SourceConfig>;
 }
 
 #endif // !TYPEDEFS_H

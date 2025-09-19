@@ -52,7 +52,6 @@ namespace VTM
 
             RtpPacket(std::span<const uint8_t> packet);
             ~RtpPacket() noexcept = default;
-
             uint8_t version() const noexcept { return header_.version; }
             uint8_t padding() const noexcept { return header_.padding; }
             uint8_t extension() const noexcept { return header_.extension; }
@@ -71,7 +70,6 @@ namespace VTM
             std::optional<uint16_t> extension_length() const noexcept;
             std::optional<std::span<const uint8_t>> extension_data() const noexcept;
             const std::vector<uint8_t>& payload() const noexcept { return payload_; }
-
             friend std::ostream& operator<<(std::ostream& os, const RtpPacket& RTP);
 
         private:

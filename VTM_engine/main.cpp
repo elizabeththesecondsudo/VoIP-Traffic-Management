@@ -22,7 +22,7 @@ int main()
 
         VTM::FrontendComm::FrontendBridge::get_instance();
 
-        auto& rules = VTM::Config::RulesManager::get_instance();
+        auto& rules = VTM::Config::RulesManager::instance();
         rules.on_reload = [&]() 
         {
             socket_registry.build_from_rules();

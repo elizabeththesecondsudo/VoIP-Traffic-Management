@@ -13,12 +13,12 @@ namespace VTM
 
 		void Bye::parse_data(std::span<const uint8_t> type_info, uint32_t count)
 		{
-			LOG_DEBUG("Constructing RTCP Bye packet with count = " + std::to_string(count));
+			LOG_DEBUG(std::format("Constructing RTCP Bye packet with count = {}", count));
 
 			const size_t expected_size = static_cast<size_t>(count * sizeof(uint32_t));
 			if (type_info.size() != static_cast<size_t>((count * sizeof(uint32_t))))
 			{
-				LOG_ERROR("RTCP Bye packet has invalid size. Expected: " + std::to_string(expected_size) + ", got: " + std::to_string(type_info.size()));
+				LOG_ERROR(std::format("RTCP Bye packet has invalid size. Expected: {}, got: {}", expected_size, type_info.size()));
 				flag_ = false;
 				return;
 			}
@@ -29,7 +29,7 @@ namespace VTM
 			for (uint32_t i = 0; i < count; i++)
 			{
 				uint32_t ssrc = Utils::read_uint32(type_info, offset);
-				LOG_DEBUG("Parsed SSRC #" + std::to_string(i) + ": " + std::to_string(ssrc));
+				LOG_DEBUG(std::format("Parsed SSRC #{}: {}", i, ssrc));
 				ssrcs_.push_back(ssrc);
 				offset += sizeof(uint32_t);
 			}

@@ -57,7 +57,6 @@ namespace VTM
 
 			RtcpPacket(std::span<const uint8_t>);
 			~RtcpPacket() noexcept = default;
-
 			uint8_t version() const noexcept { return header_.version; }
 			uint8_t padding() const noexcept { return header_.padding; }
 			uint8_t count() const noexcept { return header_.count; }
@@ -71,7 +70,6 @@ namespace VTM
 			std::optional<SourceDescription> source_description() const noexcept;
 			std::optional<Bye> bye() const noexcept;
 			std::optional<App> app() const noexcept;
-
 			friend std::ostream& operator<<(std::ostream&, const RtcpPacket&);
 
 		private:

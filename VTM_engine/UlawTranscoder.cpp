@@ -55,7 +55,7 @@ namespace VTM
 
         int UlawTranscoder::bitrate()
         {
-            return static_cast<int>(Bitrate::Ulaw);
+            return codec_bitrate(PayloadType::Ulaw);
         }
 
         int UlawTranscoder::sampling_rate()
@@ -91,10 +91,17 @@ namespace VTM
                 pcm_value = -pcm_value;
                 sign_mask = 0x7F;
             }
-            else sign_mask = 0xFF;
+            else
+            {
+                sign_mask = 0xFF;
+            }
 
             /* clip the magnitude */
-            if (pcm_value > G711::kClip) pcm_value = G711::kClip;
+            if (pcm_value > G711::kClip)
+            {
+                pcm_value = G711::kClip;
+            }
+
             pcm_value += (G711::kBias >> 2);
 
             /* Convert the scaled magnitude to segment number. */

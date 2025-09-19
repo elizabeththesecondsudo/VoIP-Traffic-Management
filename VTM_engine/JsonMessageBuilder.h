@@ -14,7 +14,7 @@ namespace VTM
         class JsonMessageBuilder
         {
         public:
-            static boost::json::object session_init(const std::pair<RulesManager::SourceConfig, RulesManager::SourceConfig>& session_config, boost::uuids::uuid session_id);
+            static boost::json::object session_init(const std::pair<Config::RulesManager::SourceConfig, Config::RulesManager::SourceConfig>& session_config, boost::uuids::uuid session_id);
             static boost::json::object session_end(boost::uuids::uuid session_id);
             static boost::json::object talking(const boost::asio::ip::udp::endpoint& endpoint, boost::uuids::uuid session_id);
             static boost::json::object disconnected(const boost::asio::ip::udp::endpoint& endpoint, boost::uuids::uuid session_id);

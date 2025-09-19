@@ -45,19 +45,22 @@ namespace VTM
         {
             load_from_file(path);
 
-            auto& logger = Logging::Logger::get_instance();
+            auto& logger = Logging::Logger::instance();
             logger.reload_from_rules();
 
-            if (on_reload) on_reload();
+            if (on_reload)
+            {
+                on_reload();
+            }
         }
 
-        RulesManager& RulesManager::get_instance()
+        RulesManager& RulesManager::instance()
         {
             static RulesManager instance;
             return instance;
         }
 
-        uint16_t RulesManager::get_port(AudioRelay::PacketProtocol protocol) const
+        uint16_t RulesManager::port(AudioRelay::PacketProtocol protocol) const
         {
             switch (protocol)
             {
@@ -80,7 +83,10 @@ namespace VTM
                     const auto& sourceB = node.get_child("sourceB");
 
                     if (sourceA.get<std::string>("codec") == codec ||
-                        sourceB.get<std::string>("codec") == codec) return true;
+                        sourceB.get<std::string>("codec") == codec)
+                    {
+                        return true;
+                    }
                 }
             }
             return false;
@@ -89,8 +95,16 @@ namespace VTM
         void RulesManager::initialize_codec_config() const
         {
             using namespace AudioTranscoding;
-            if (is_codec_present(PayloadType::Alaw)) AlawTranscoder::initialize_lookup_tables();
-            if (is_codec_present(PayloadType::Ulaw)) UlawTranscoder::initialize_lookup_tables();
+            
+            if (is_codec_present(PayloadType::Alaw))
+            {
+                AlawTranscoder::initialize_lookup_tables();
+            }
+
+            if (is_codec_present(PayloadType::Ulaw))
+            {
+                UlawTranscoder::initialize_lookup_tables();
+            }
         }
 
         size_t RulesManager::find_biggest_mtu() const

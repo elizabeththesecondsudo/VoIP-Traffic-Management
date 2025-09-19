@@ -118,7 +118,7 @@ namespace VTM
 
 		int SpeexTranscoder::bitrate()
 		{
-			return static_cast<int>(Bitrate::Speex);
+			return codec_bitrate(PayloadType::Speex);
 		}
 
 		int SpeexTranscoder::sampling_rate()

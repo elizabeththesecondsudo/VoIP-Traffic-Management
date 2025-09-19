@@ -25,7 +25,7 @@ namespace VTM
 
 			if (type_info.size() < kRtcpSrAddHeaderSize)
 			{
-				LOG_ERROR("Sender Report header too short. Expected at least " + std::to_string(kRtcpSrAddHeaderSize) + " bytes, got " + std::to_string(type_info.size()) + ".");
+				LOG_ERROR(std::format("Sender Report header too short. Expected at least {} bytes, got {}.", kRtcpSrAddHeaderSize, type_info.size()));
 				flag_ = false;
 				return;
 			}

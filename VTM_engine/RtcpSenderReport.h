@@ -15,7 +15,6 @@ namespace VTM
 
 			SenderReport(std::span<const uint8_t> type_info, uint32_t count);
 			~SenderReport() noexcept = default;
-
 			uint32_t ssrc() const noexcept { return ssrc_; }
 			uint32_t NTP_seconds() const noexcept { return ntp_seconds_; }
 			uint32_t NTP_fraction() const noexcept { return ntp_fraction_; }
@@ -23,7 +22,6 @@ namespace VTM
 			uint32_t packets_sent() const noexcept { return packets_sent_; }
 			uint32_t octets_sent() const noexcept { return octets_sent_; }
 			const std::vector<BlockReport>& block_reports() const noexcept { return block_reports_; }
-
 			friend std::ostream& operator<<(std::ostream& os, const SenderReport& report);
 
 		private:

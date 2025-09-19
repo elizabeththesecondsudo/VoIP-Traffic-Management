@@ -8,17 +8,18 @@ namespace VTM
 {
 	namespace PacketHandler
 	{
-		PlcHandler::PlcHandler(uint32_t ssrc, std::string_view codec) 
+		PlcHandler::PlcHandler(uint32_t ssrc, std::string_view codec)
+			: header_{
+				.version = PacketParser::RtpPacket::kRtpVersion,
+				.padding = 0,
+				.extension = 0,
+				.csrc_count = 0,
+				.marker = 0,
+				.sequence_number = 0,
+				.timestamp = 0,
+				.ssrc = ssrc
+			}
 		{
-			header_.version = PacketParser::RtpPacket::kRtpVersion;
-			header_.padding = 0;
-			header_.extension = 0;
-			header_.csrc_count = 0;
-			header_.marker = 0;
-			header_.sequence_number = 0;
-			header_.timestamp = 0;
-			header_.ssrc = ssrc;
-
 			make_codec_parameters(codec);
 		}
 
@@ -29,7 +30,7 @@ namespace VTM
 			header_.sequence_number = sequence_number;
 			header_.timestamp = timestamp;
 
-			auto packet_ptr = std::make_shared<std::vector<uint8_t>>();
+			auto packet_ptr = std::make_unique<std::vector<uint8_t>>();
 			auto& packet = *packet_ptr;
 			packet.reserve(PacketParser::RtpPacket::kRtpBasicHeaderSize + payload_size);
 
