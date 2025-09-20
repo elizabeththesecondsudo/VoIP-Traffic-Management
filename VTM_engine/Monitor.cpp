@@ -86,7 +86,7 @@ namespace VTM
 
             auto msg = FrontendComm::JsonMessageBuilder::qos_update(endpoints_.rtp, belong_to_session_,
                 source_metrics_.lost_rate, source_metrics_.jitter_ms);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
 
         void Monitor::handle_rr_packets(const PacketParser::RtcpPacket& rr_packet)
@@ -126,7 +126,7 @@ namespace VTM
 
             auto msg = FrontendComm::JsonMessageBuilder::qos_update(endpoints_.rtp, belong_to_session_,
                 source_metrics_.lost_rate, source_metrics_.jitter_ms);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
 
         void Monitor::handle_sdes_packets(const PacketParser::RtcpPacket& sdes_packet)

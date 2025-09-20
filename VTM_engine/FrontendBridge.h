@@ -23,7 +23,7 @@ namespace VTM
             ~FrontendBridge() noexcept;
             FrontendBridge(const FrontendBridge&) = delete;
             FrontendBridge& operator=(const FrontendBridge&) = delete;
-            static FrontendBridge& get_instance();
+            static FrontendBridge& instance();
             void send(const boost::json::object& msg);
 
         private:

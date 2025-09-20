@@ -45,7 +45,8 @@ namespace VTM
             void validate_port_field(const PropertyTree& section, const std::string& key, std::string_view section_name);
             void validate_positive_int(const PropertyTree& section, const std::string& key, std::string_view section_name);
             void validate_codec(std::string_view section_name, const PropertyTree& section);
-
+            bool is_local_ipv4(std::string_view ip);
+            std::string_view port_name(uint16_t port) const;
             void add_or_throw(const std::string& message);
 
         private:

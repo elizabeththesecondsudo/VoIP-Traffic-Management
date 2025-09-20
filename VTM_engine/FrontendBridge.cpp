@@ -12,7 +12,7 @@ namespace VTM
         namespace net = boost::asio;
         using tcp = net::ip::tcp;
 
-        FrontendBridge& FrontendBridge::get_instance()
+        FrontendBridge& FrontendBridge::instance()
         {
             static FrontendBridge instance;
             return instance;

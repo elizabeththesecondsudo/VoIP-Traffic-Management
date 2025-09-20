@@ -53,6 +53,7 @@ namespace VTM
             bool is_codec_present(AudioTranscoding::PayloadType payload_type) const;
             const NetworkingPorts& listen_ports() const { return listen_ports_; }
             void reload(const std::string& path = "C:/Users/ofek/yd-project/VTM_engine/Rules.json");
+
             std::function<void()> on_reload;
 
         private:

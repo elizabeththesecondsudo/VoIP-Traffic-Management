@@ -15,7 +15,7 @@ namespace VTM
             translator_(std::make_shared<AudioTranscoding::Translator>(session_config_, session_endpoints_, session_id_))
         {
             auto msg = FrontendComm::JsonMessageBuilder::session_init(session_config_, session_id_);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
 
         void AudioSession::process_rtp_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
@@ -48,7 +48,7 @@ namespace VTM
             source->handle_rtp_packet(std::move(raw_packet), std::move(rtp_packet));
 
             auto msg = FrontendComm::JsonMessageBuilder::talking(source->rtp_endpoint(), session_id_);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
 
         void AudioSession::process_rtcp_stream(const udp::endpoint& endpoint, std::shared_ptr<std::vector<uint8_t>> raw_packet)
@@ -181,14 +181,14 @@ namespace VTM
 
             auto msg = FrontendComm::JsonMessageBuilder::disconnected(source_it->second->rtp_endpoint(), session_id_);
             sources_.erase(source_it);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
 
         void AudioSession::end_session()
         {
             is_active_ = false;
             auto msg = FrontendComm::JsonMessageBuilder::session_end(session_id_);
-            FrontendComm::FrontendBridge::get_instance().send(msg);
+            FrontendComm::FrontendBridge::instance().send(msg);
         }
     }
 }

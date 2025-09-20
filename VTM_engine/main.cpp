@@ -20,7 +20,7 @@ int main()
 
         VTM::AudioTranscoding::Translator::set_sender(&sender);
 
-        VTM::FrontendComm::FrontendBridge::get_instance();
+        VTM::FrontendComm::FrontendBridge::instance();
 
         auto& rules = VTM::Config::RulesManager::instance();
         rules.on_reload = [&]() 

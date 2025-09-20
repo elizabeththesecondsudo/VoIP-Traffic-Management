@@ -2,6 +2,7 @@
 #include "Logger.h"
 #include "RtcpCompoundPacket.h"
 #include "Utils.h"
+#include "Codec.h"
 
 namespace VTM
 {
@@ -49,7 +50,7 @@ namespace VTM
             /*The payload type must be known, and in particular it must not be equal to SR or RR.*/
             if (byte1 == static_cast<uint8_t>(RtcpType::SR) || byte1 == static_cast<uint8_t>(RtcpType::RR))
             {
-                LOG_ERROR(std::format("Invalid/not supported rtp payload type, type={}", static_cast<int>(header_.payload_type)));
+                LOG_ERROR(std::format("Invalid RTCP type received in RTP header, pt={}", static_cast<int>(header_.payload_type)));
                 return false;
             }
 
@@ -61,6 +62,12 @@ namespace VTM
             header_.sequence_number = Utils::read_uint16(packet, 2);
             header_.timestamp = Utils::read_uint32(packet, 4);
             header_.ssrc = Utils::read_uint32(packet, 8);
+
+            if (!AudioTranscoding::is_supported_payload_type(header_.payload_type))
+            {
+                LOG_ERROR(std::format("Unsupported RTP payload type: {}", static_cast<int>(header_.payload_type)));
+                return false;
+            }
 
             metadata_.payload_offset = kRtpBasicHeaderSize;
 

@@ -42,5 +42,19 @@ namespace VTM
             default: return 0;
             }
         }
+
+        bool is_supported_payload_type(uint8_t pt)
+        {
+            switch (static_cast<PayloadType>(pt)) 
+            {
+            case PayloadType::Ulaw:
+            case PayloadType::Alaw:
+            case PayloadType::Speex:
+            case PayloadType::Opus:
+                return true;
+            default:
+                return false;
+            }
+        }
     }
 }

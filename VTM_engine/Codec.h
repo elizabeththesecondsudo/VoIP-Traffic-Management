@@ -23,6 +23,7 @@ namespace VTM
         std::string_view codec_name(PayloadType pt);
         PayloadType codec_from_string(const std::string& name);
         int codec_bitrate(PayloadType pt);
+        bool is_supported_payload_type(uint8_t pt);
     }
 }
 
