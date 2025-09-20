@@ -1,60 +1,67 @@
 #include "Codec.h"
-#include <stdexcept>
-#include <format>
+#include <array>
 #include <algorithm>
+#include <cctype>
+#include <format>
 
 namespace VTM
 {
     namespace AudioTranscoding
     {
-        std::string_view codec_name(PayloadType pt)
+        namespace
         {
-            switch (pt)
+            constexpr size_t kSupportedCodecsCount = 4;
+            constexpr std::array<CodecInfo, kSupportedCodecsCount> kCodecTable = { {
+                { PayloadType::Ulaw,  "Ulaw",  64000, kSampleRate },
+                { PayloadType::Alaw,  "Alaw",  64000, kSampleRate },
+                { PayloadType::Speex, "Speex", 15000, kSampleRate },
+                { PayloadType::Opus,  "Opus",  16000, kSampleRate }
+            } };
+
+            inline PayloadType codec_from_string(const std::string& name)
             {
-            case PayloadType::Ulaw: return "Ulaw"; 
-            case PayloadType::Alaw: return "Alaw"; 
-            case PayloadType::Speex: return "Speex"; 
-            case PayloadType::Opus:  return "Opus"; 
-            default: throw std::invalid_argument(std::format("Unknown payload type: {}", static_cast<int>(pt)));
+                std::string lowered = name;
+                std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+
+                if (lowered == "ulaw") return PayloadType::Ulaw;
+                if (lowered == "alaw") return PayloadType::Alaw;
+                if (lowered == "speex") return PayloadType::Speex;
+                if (lowered == "opus") return PayloadType::Opus;
+                throw std::invalid_argument(std::format("Unknown codec: {}", name));
             }
         }
 
-        PayloadType codec_from_string(const std::string& name)
+        const CodecInfo& codec_info(PayloadType pt)
         {
-            std::string lowered = name;
-            std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+            for (const auto& info : kCodecTable)
+            {
+                if (info.payload_type == pt)
+                {
+                    return info;
+                }
+            }
 
-            if (lowered == "ulaw") return PayloadType::Ulaw;
-            if (lowered == "alaw") return PayloadType::Alaw;
-            if (lowered == "speex") return PayloadType::Speex;
-            if (lowered == "opus") return PayloadType::Opus;
-            throw std::invalid_argument(std::format("Unknown codec: {}", name));
+            throw std::invalid_argument(std::format("Unknown payload type: {}", static_cast<int>(pt)));
         }
 
-        int codec_bitrate(PayloadType pt)
+        const CodecInfo& codec_info(const std::string& name)
         {
-            switch (pt)
-            {
-            case PayloadType::Ulaw: return 64000;
-            case PayloadType::Alaw: return 64000;
-            case PayloadType::Speex: return 15000;
-            case PayloadType::Opus: return 16000;
-            default: return 0;
-            }
+            auto payload_type = codec_from_string(name);
+            const auto& info = codec_info(payload_type);
+            return info;
         }
 
         bool is_supported_payload_type(uint8_t pt)
         {
-            switch (static_cast<PayloadType>(pt)) 
+            for (const auto& info : kCodecTable)
             {
-            case PayloadType::Ulaw:
-            case PayloadType::Alaw:
-            case PayloadType::Speex:
-            case PayloadType::Opus:
-                return true;
-            default:
-                return false;
+                if (pt == static_cast<uint8_t>(info.payload_type))
+                {
+                    return true;
+                }
             }
+
+            return false;
         }
     }
 }

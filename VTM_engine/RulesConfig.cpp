@@ -73,7 +73,7 @@ namespace VTM
 
         bool RulesManager::is_codec_present(AudioTranscoding::PayloadType payload_type) const
         {
-            auto codec = AudioTranscoding::codec_name(payload_type);
+            auto codec = AudioTranscoding::codec_info(payload_type).name;
 
             if (auto sessions = rules_tree_.get_child_optional("sessions"))
             {
@@ -82,13 +82,13 @@ namespace VTM
                     const auto& sourceA = node.get_child("sourceA");
                     const auto& sourceB = node.get_child("sourceB");
 
-                    if (sourceA.get<std::string>("codec") == codec ||
-                        sourceB.get<std::string>("codec") == codec)
+                    if (sourceA.get<std::string>("codec") == codec || sourceB.get<std::string>("codec") == codec)
                     {
                         return true;
                     }
                 }
             }
+
             return false;
         }
 

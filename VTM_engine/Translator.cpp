@@ -14,9 +14,9 @@ namespace VTM
         Translator::Translator(const SourceConfigPair& config_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id)
             : session_endpoints_(endpoints), session_id_(id), transcoding_enabled_(config_pair.first.codec != config_pair.second.codec),
             codec_a_to_b_(
-                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_from_string(config_pair.first.codec))),
+                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_info(config_pair.first.codec).payload_type)),
             codec_b_to_a_(
-                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_from_string(config_pair.second.codec)))
+                config_pair.first.codec == config_pair.second.codec ? CodecVariant{ std::monostate{} } : CodecFactory::create(codec_info(config_pair.second.codec).payload_type))
         {
             if (!transcoding_enabled_)
             {
@@ -71,14 +71,14 @@ namespace VTM
             std::vector<int16_t> pcm_buffer;
             auto raw_payload = rtp->payload();
 
-            std::visit([&](auto& from) 
+            std::visit([&](auto& from) -> void
             {
                 using T = std::decay_t<decltype(from)>;
                 if constexpr (!std::is_same_v<T, std::monostate>) from.decode(raw_payload, pcm_buffer);
                 else LOG_WARNING("decode() called on monostate codec");
             }, from_codec);
 
-            std::visit([&](auto& to) 
+            std::visit([&](auto& to) -> void
             {
                 using T = std::decay_t<decltype(to)>;
                 if constexpr (!std::is_same_v<T, std::monostate>) to.encode(raw_payload, pcm_buffer);
@@ -89,22 +89,16 @@ namespace VTM
                 }
             }, to_codec);
 
-            const uint8_t new_payload_type = std::visit([&](auto& codec) -> uint8_t 
-            {
-                using T = std::decay_t<decltype(codec)>;
-                if constexpr (!std::is_same_v<T, std::monostate>) return codec.payload_type();
-                else 
-                {
-                    LOG_WARNING("payload_type() called on monostate codec");
-                    return 0;
-                }
-            }, to_codec);
+            const auto& info = std::visit([](auto& codec) -> const VTM::AudioTranscoding::CodecInfo& {
+                return VTM::AudioTranscoding::codec_info_of(codec);
+                }, to_codec);
+            const uint8_t new_payload_type = static_cast<uint8_t>(info.payload_type);
 
             PacketHandler::RtpPacketEditor::replace_payload(packet, *rtp, raw_payload);
             PacketHandler::RtpPacketEditor::update_payload_type(packet, new_payload_type, rtp->marker());
 
             stats.on_packet_sent(packet.size());
-            LOG_DEBUG(std::format("Packet transcoded. New payload size: {}", raw_payload.size()));
+            LOG_DEBUG(std::format("Packet transcoded. New payload size: {}\tNew payload type: {}", raw_payload.size(), new_payload_type));
         }
 
         void Translator::update_and_forward_rtcp(std::shared_ptr<std::vector<uint8_t>> rtcp_packet, const PacketParser::RtcpCompoundPacket& rtcp_obj, const udp::endpoint& from)

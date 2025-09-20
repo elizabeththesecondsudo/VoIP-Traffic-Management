@@ -1,14 +1,11 @@
 #include "PlcHandler.h"
-#include "SpeexTranscoder.h"
-#include "AlawTranscoder.h"
-#include "OpusTranscoder.h"
-#include "UlawTranscoder.h"
+#include "Codec.h"
 
 namespace VTM
 {
 	namespace PacketHandler
 	{
-		PlcHandler::PlcHandler(uint32_t ssrc, std::string_view codec)
+		PlcHandler::PlcHandler(uint32_t ssrc, const std::string& codec)
 			: header_{
 				.version = PacketParser::RtpPacket::kRtpVersion,
 				.padding = 0,
@@ -65,40 +62,20 @@ namespace VTM
 
 		size_t PlcHandler::calculate_payload_size(uint32_t samples) const noexcept
 		{
-			const int conversion_factor = sampling_rate_ / 1000;
+			const int conversion_factor = sample_rate_ / 1000;
 			const int payload_in_ms = samples / conversion_factor;
 			const size_t bits = (bitrate_ * static_cast<size_t>(payload_in_ms)) / 1000;
 			const size_t bytes = bits / 8;
 			return bytes;
 		}
 
-		void PlcHandler::make_codec_parameters(std::string_view codec) noexcept
+		void PlcHandler::make_codec_parameters(const std::string& codec) noexcept
 		{
-			if (codec == "Ulaw")
-			{
-				bitrate_ = AudioTranscoding::UlawTranscoder::bitrate();
-				sampling_rate_ = AudioTranscoding::UlawTranscoder::sampling_rate();
-				header_.payload_type = AudioTranscoding::UlawTranscoder::payload_type();
-			}
-			else if (codec == "Alaw")
-			{
-				bitrate_ = AudioTranscoding::AlawTranscoder::bitrate();
-				sampling_rate_ = AudioTranscoding::AlawTranscoder::sampling_rate();
-				header_.payload_type = AudioTranscoding::AlawTranscoder::payload_type();
-			}
-			else if (codec == "Speex")
-			{
-				bitrate_ = AudioTranscoding::SpeexTranscoder::bitrate();
-				sampling_rate_ = AudioTranscoding::SpeexTranscoder::sampling_rate();
-				header_.payload_type = AudioTranscoding::SpeexTranscoder::payload_type();
-			}
-			else if (codec == "Opus")
-			{
-				bitrate_ = AudioTranscoding::OpusTranscoder::bitrate();
-				sampling_rate_ = AudioTranscoding::OpusTranscoder::sampling_rate();
-				header_.payload_type = AudioTranscoding::OpusTranscoder::payload_type();
-			}
-			else throw std::invalid_argument("Unsupported codec: " + std::string(codec));
+			const auto& info = AudioTranscoding::codec_info(codec);
+			
+			header_.payload_type = static_cast<uint8_t>(info.payload_type);
+			bitrate_ = info.bitrate;
+			sample_rate_ = info.sample_rate;
 		}
 	}
 }

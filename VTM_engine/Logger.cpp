@@ -36,9 +36,9 @@ namespace VTM
 			return instance;
 		}
 
-		void Logger::set_severity_filter(const std::string& severity_level)
+		void Logger::set_severity_filter(std::string_view severity_level)
 		{
-			std::string lowered = severity_level;
+			std::string lowered(severity_level);
 			std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
 
 			logging::core::get()->set_filter

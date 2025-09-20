@@ -111,26 +111,6 @@ namespace VTM
 			}
 		}
 
-		uint8_t SpeexTranscoder::payload_type()
-		{
-			return static_cast<uint8_t>(PayloadType::Speex);
-		}
-
-		int SpeexTranscoder::bitrate()
-		{
-			return codec_bitrate(PayloadType::Speex);
-		}
-
-		int SpeexTranscoder::sampling_rate()
-		{
-			return kSampleRate;
-		}
-
-		std::string_view SpeexTranscoder::name()
-		{
-			return "Speex";
-		}
-
 		void SpeexTranscoder::initialize()
 		{
 			encoder_state_ = speex_encoder_init(&speex_nb_mode);

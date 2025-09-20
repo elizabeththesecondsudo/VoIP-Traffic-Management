@@ -170,7 +170,7 @@ namespace VTM
                 });
         }
 
-        void JitterBuffer::set_concealer(uint32_t ssrc, std::string_view codec)
+        void JitterBuffer::set_concealer(uint32_t ssrc, const std::string& codec)
         {
             if (!concealer_)
             {

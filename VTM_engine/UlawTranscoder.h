@@ -16,10 +16,6 @@ namespace VTM
             void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
             void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
             static void initialize_lookup_tables() noexcept;
-            static uint8_t payload_type();
-            static int bitrate();
-            static int sampling_rate();
-            static std::string_view name();
 
         private:
             static uint8_t linear_to_ulaw(int16_t pcm_value) noexcept;

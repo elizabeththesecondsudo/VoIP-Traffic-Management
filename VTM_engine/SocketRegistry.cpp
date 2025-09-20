@@ -46,20 +46,20 @@ namespace VTM
                 {
                     socket.swap(*result);
                     current_port = want_port;
-                    LOG_INFO(std::format("{} socket bound to port: {}", protocol_name(protocol), want_port));
+                    LOG_INFO(std::format("{} socket bound to port: {}", protocol_info(protocol).name, want_port));
                 }
                 else
                 {
                     if (!socket)
                     {
-                        LOG_FATAL(std::format("Critical: Failed to bind {} socket ({})", protocol_name(protocol), result.error()));
-                        throw std::runtime_error( std::format("Critical: Failed to bind {} socket ({})", protocol_name(protocol), result.error()));
+                        LOG_FATAL(std::format("Critical: Failed to bind {} socket ({})", protocol_info(protocol).name, result.error()));
+                        throw std::runtime_error( std::format("Critical: Failed to bind {} socket ({})", protocol_info(protocol).name, result.error()));
                     }
                     else
                     {
                         LOG_ERROR(std::format(
                             "Failed to bind new {} socket ({}), keeping old one on port {}",
-                            protocol_name(protocol), result.error(), current_port));
+                            protocol_info(protocol).name, result.error(), current_port));
                     }
                 }
             }

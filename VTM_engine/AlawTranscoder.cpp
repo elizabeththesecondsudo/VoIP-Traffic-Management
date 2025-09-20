@@ -48,26 +48,6 @@ namespace VTM
             );
         }
 
-        uint8_t AlawTranscoder::payload_type()
-        {
-            return static_cast<uint8_t>(PayloadType::Alaw);
-        }
-
-        int AlawTranscoder::bitrate()
-        {
-            return codec_bitrate(PayloadType::Alaw);
-        }
-
-        int AlawTranscoder::sampling_rate()
-        {
-            return kSampleRate;
-        }
-
-        std::string_view AlawTranscoder::name()
-        {
-            return "Alaw";
-        }
-
         void AlawTranscoder::initialize_lookup_tables() noexcept
         {
             static std::once_flag alaw_init_flag;

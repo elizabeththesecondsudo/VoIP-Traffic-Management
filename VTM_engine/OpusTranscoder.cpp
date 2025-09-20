@@ -89,26 +89,6 @@ namespace VTM
             linear_pcm_audio.resize(static_cast<size_t>(decoded_samples) * kMonoChannels);
         }
 
-        uint8_t OpusTranscoder::payload_type()
-        {
-            return static_cast<uint8_t>(PayloadType::Opus);
-        }
-
-        int OpusTranscoder::bitrate()
-        {
-            return codec_bitrate(PayloadType::Opus);
-        }
-
-        int OpusTranscoder::sampling_rate()
-        {
-            return kSampleRate;
-        }
-
-        std::string_view OpusTranscoder::name()
-        {
-            return "Opus";
-        }
-
         void OpusTranscoder::initialize()
         {
             int error;
@@ -122,7 +102,7 @@ namespace VTM
 
             opus_encoder_ctl(encoder_state_, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND)); // 8kHz NB
             opus_encoder_ctl(encoder_state_, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE)); // optimize for speech
-            opus_encoder_ctl(encoder_state_, OPUS_SET_BITRATE(bitrate())); // rules-config bitrate
+            opus_encoder_ctl(encoder_state_, OPUS_SET_BITRATE(codec_info(PayloadType::Opus).bitrate));
             opus_encoder_ctl(encoder_state_, OPUS_SET_VBR(0)); // disable VBR for RTP stability
             opus_encoder_ctl(encoder_state_, OPUS_SET_COMPLEXITY(5));
 

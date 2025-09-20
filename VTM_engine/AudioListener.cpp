@@ -47,7 +47,7 @@ namespace VTM
             auto socket = socket_registry_.socket(protocol);
             if (!socket)
             {
-                LOG_ERROR(std::format("No socket available for protocol {}", protocol_name(protocol)));
+                LOG_ERROR(std::format("No socket available for protocol {}", protocol_info(protocol).name));
                 co_return;
             }
 
@@ -63,7 +63,7 @@ namespace VTM
 
                 if (error)
                 {
-                    LOG_ERROR(std::format("{} receive error: {}", protocol_name(protocol), error.message()));
+                    LOG_ERROR(std::format("{} receive error: {}", protocol_info(protocol).name, error.message()));
                     continue; 
                 }
 
@@ -72,7 +72,7 @@ namespace VTM
                     recv_buffer.begin() + bytes_transferred);
 
                 LOG_DEBUG(std::format("Received {} packet of {} bytes from {}:{}",
-                    protocol_name(protocol),
+                    protocol_info(protocol).name,
                     bytes_transferred,
                     remote_endpoint.address().to_string(),
                     remote_endpoint.port()));
@@ -84,7 +84,7 @@ namespace VTM
                 else
                 {
                     LOG_WARNING(std::format("{} packet from unknown source: {}:{}",
-                        protocol_name(protocol),
+                        protocol_info(protocol).name,
                         remote_endpoint.address().to_string(),
                         remote_endpoint.port()));
                 }

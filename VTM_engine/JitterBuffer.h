@@ -47,7 +47,7 @@ namespace VTM
 			void set_buffer_steps(int step) noexcept;
 			void set_arrival_tolerance(int tolerance) noexcept;
 			size_t get_available_packet_count() const noexcept;
-			void set_concealer(uint32_t ssrc, std::string_view codec);
+			void set_concealer(uint32_t ssrc, const std::string& codec);
 
 		private:
 			int16_t compute_optimal_delay();

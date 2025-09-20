@@ -23,26 +23,6 @@ namespace VTM
                 static_cast<CodecTranscoder*>(this)->decode(encoded_audio, linear_pcm_audio);
             }
 
-            static uint8_t payload_type()
-            {
-                return CodecTranscoder::payload_type();
-            }
-
-            static int bitrate()
-            {
-                return CodecTranscoder::bitrate();
-            }
-
-            static int sampling_rate()
-            {
-                return CodecTranscoder::sampling_rate();
-            }
-
-            static std::string_view name()
-            {
-                return CodecTranscoder::name();
-            }
-
         protected:
             Transcoder() = default;
             ~Transcoder() = default;

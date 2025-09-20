@@ -16,7 +16,7 @@ namespace VTM
             auto socket = socket_registry_.socket(protocol);
             if (!socket) 
             {
-                LOG_WARNING(std::format("{} socket is not available", protocol_name(protocol)));
+                LOG_WARNING(std::format("{} socket is not available", protocol_info(protocol).name));
                 return;
             }
 
@@ -25,12 +25,12 @@ namespace VTM
                 {
                     if (error)
                     {
-                        LOG_ERROR(std::format("{} send error: {}", protocol_name(protocol), error.message()));
+                        LOG_ERROR(std::format("{} send error: {}", protocol_info(protocol).name, error.message()));
                     }
                     else 
                     {
                         LOG_DEBUG(std::format("Sent {} packet of {} bytes to {}:{}",
-                            protocol_name(protocol),
+                            protocol_info(protocol).name,
                             bytes_sent,
                             destination_endpoint.address().to_string(),
                             destination_endpoint.port()));

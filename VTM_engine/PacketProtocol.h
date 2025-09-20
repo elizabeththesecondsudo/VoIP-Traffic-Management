@@ -2,6 +2,7 @@
 #define PACKET_PROTOCOL_H
 
 #include <string_view>
+#include <string>
 
 namespace VTM
 {
@@ -14,7 +15,14 @@ namespace VTM
             WebSocket
         };
 
-        std::string_view protocol_name(PacketProtocol protocol);
+        struct ProtocolInfo
+        {
+            PacketProtocol type;
+            std::string_view name;
+        };
+
+        const ProtocolInfo& protocol_info(PacketProtocol type);
+        const ProtocolInfo& protocol_info(const std::string& name);
     }
 }
 

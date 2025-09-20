@@ -16,7 +16,7 @@ namespace VTM
 			Logger(const Logger& other) = delete;
 			Logger& operator=(const Logger& other) = delete;
 			static Logger& instance();
-			void set_severity_filter(const std::string& severity_level);
+			void set_severity_filter(std::string_view severity_level);
 			void setup_sinks(const std::string& file_path);
 			void reload_from_rules();
 			void log_trace(std::string_view message);
