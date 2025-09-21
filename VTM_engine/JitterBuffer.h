@@ -1,7 +1,6 @@
 ﻿#ifndef JITTER_BUFFER_H
 #define JITTER_BUFFER_H
 
-#include "DelayHistogram.h"   
 #include <deque>
 #include <array>
 #include <memory>
@@ -17,8 +16,6 @@ namespace VTM
 		class JitterBuffer
 		{
 		public:
-			static constexpr size_t kMaxBufferSize = 200;
-
 			struct JitterBufferPacket
 			{
 				std::shared_ptr<std::vector<uint8_t>> data;

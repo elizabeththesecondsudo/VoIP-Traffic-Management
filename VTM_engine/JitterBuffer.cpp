@@ -1,7 +1,7 @@
 ﻿#include "RtpUtilities.h"
 #include <algorithm>
 #include "Logger.h"
-#include <string>
+#include <string_view>
 #include "JitterBuffer.h"
 #include "Utils.h"
 #include <limits>
@@ -27,6 +27,7 @@ namespace VTM
         void JitterBuffer::push(std::shared_ptr<std::vector<uint8_t>> data, std::unique_ptr<PacketParser::RtpPacket> rtp_obj)
         {
             constexpr int kLostPacketsThreshold = 20;
+            constexpr size_t kMaxBufferSize = 200;
 
             JitterBufferPacket packet(data, std::move(rtp_obj));
             /* Check if packet is late */
@@ -199,7 +200,7 @@ namespace VTM
 
             if (optimal_delay == 0)
             {
-                LOG_TRACE("JitterBuffer::update_delay(): no delay adjustment needed. opt=0");
+                LOG_TRACE("JitterBuffer::recalculate_delay(): no delay adjustment needed. opt=0");
                 return;
             }
 
@@ -210,13 +211,13 @@ namespace VTM
             {
                 interpolation_duration_ = -optimal_delay;
                 LOG_DEBUG(std::format(
-                    "JitterBuffer::update_delay(): advanced playout backwards (interpolation). opt={}, next_playout={}, interpolation_requested={}",
+                    "JitterBuffer::recalculate_delay(): advanced playout backwards (interpolation). opt={}, next_playout={}, interpolation_requested={}",
                     optimal_delay, next_playout_timestamp_, interpolation_duration_));
             }
             else
             {
                 LOG_DEBUG(std::format(
-                    "JitterBuffer::update_delay(): delayed playout forward. opt={}, next_playout={}",
+                    "JitterBuffer::recalculate_delay(): delayed playout forward. opt={}, next_playout={}",
                     optimal_delay, next_playout_timestamp_));
             }
         }

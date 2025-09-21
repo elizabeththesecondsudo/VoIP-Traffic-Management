@@ -1,5 +1,4 @@
 #include "DelayEstimator.h"
-#include "Logger.h"
 #include "Utils.h"
 #include <algorithm>
 
@@ -51,9 +50,7 @@ namespace VTM
                 /* For the next timing we will consider, there will be one more late packet to count */
                 ++late_packet_count;
 
-                auto [new_penalty_applied, new_late_packet_count] = apply_penalty_hysteresis(latest, penalty_applied, late_packet_count);
-                penalty_applied = new_penalty_applied;
-                late_packet_count = new_late_packet_count;
+                std::tie(penalty_applied, late_packet_count) = apply_penalty_hysteresis(latest, penalty_applied, late_packet_count);
             }
 
             const int delay_range = best_delay - worst_delay;

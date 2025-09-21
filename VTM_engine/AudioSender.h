@@ -1,7 +1,6 @@
 #ifndef AUDIO_SENDER_H
 #define AUDIO_SENDER_H
 
-#include <boost/asio.hpp>
 #include "SocketRegistry.h"
 #include "PacketProtocol.h"
 

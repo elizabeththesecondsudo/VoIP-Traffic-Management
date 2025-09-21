@@ -1,15 +1,13 @@
 #ifndef AUDIOSESSION_H
 #define AUDIOSESSION_H
 
+#include <boost/uuid/uuid.hpp>
+#include <memory>
+#include <unordered_map>
 #include "RulesConfig.h"
 #include "AudioSource.h"
 #include "Translator.h"
 #include "Endpoints.h"
-#include <boost/asio.hpp>
-#include <boost/uuid/uuid.hpp>
-#include <memory>
-#include <unordered_map>
-#include "PacketProtocol.h"
 
 namespace VTM
 {
