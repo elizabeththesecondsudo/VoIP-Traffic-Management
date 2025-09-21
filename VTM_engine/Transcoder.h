@@ -3,32 +3,19 @@
 
 #include <vector>
 #include <span>
-#include <string_view>
 
 namespace VTM
 {
     namespace AudioTranscoding
     {
-        template<typename CodecTranscoder>
         class Transcoder
         {
         public:
-            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
-            {
-                static_cast<CodecTranscoder*>(this)->encode(encoded_audio, linear_pcm_audio);
-            }
-
-            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
-            {
-                static_cast<CodecTranscoder*>(this)->decode(encoded_audio, linear_pcm_audio);
-            }
-
-        protected:
-            Transcoder() = default;
-            ~Transcoder() = default;
+            virtual ~Transcoder() noexcept = default;
+            virtual void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) = 0;
+            virtual void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) = 0;
         };
     }
 }
-
 
 #endif // !TRANSCODER_H

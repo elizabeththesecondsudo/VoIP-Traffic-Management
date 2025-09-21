@@ -16,11 +16,7 @@ namespace VTM
             {
                 if (packet.type() == PacketParser::RtcpPacket::RtcpType::SR)
                 {
-                    rtcp_packet[offset + 24] = static_cast<uint8_t>((bytes_sent >> 24) & 0xFF);
-                    rtcp_packet[offset + 25] = static_cast<uint8_t>((bytes_sent >> 16) & 0xFF);
-                    rtcp_packet[offset + 26] = static_cast<uint8_t>((bytes_sent >> 8) & 0xFF);
-                    rtcp_packet[offset + 27] = static_cast<uint8_t>(bytes_sent & 0xFF);
-
+                    Utils::write_uint32(std::span<uint8_t>(rtcp_packet).subspan(offset + 24), 0, bytes_sent);
                     LOG_DEBUG(std::format("Updated RTCP SR with bytes_sent={}", bytes_sent));
                 }
 

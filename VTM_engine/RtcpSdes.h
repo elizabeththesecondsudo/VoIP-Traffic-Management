@@ -48,7 +48,6 @@ namespace VTM
             void parse_data(std::span<const uint8_t> buffer, uint32_t count);
             void parse_sdes_block(std::span<const uint8_t> buffer, size_t& offset);
             std::optional<SdesItem> parse_sdes_item(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset);
-            bool ensure_available(std::span<const uint8_t> buffer, size_t offset, size_t bytes) const;
 
             std::vector<SdesBlock> blocks_;
         };

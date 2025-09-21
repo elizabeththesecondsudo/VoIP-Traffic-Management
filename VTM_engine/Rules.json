@@ -6,7 +6,7 @@
     },
     "logging": {
         "file_path": "C:\\Users\\ofek\\yd-project\\VTM_engine\\data.log",
-        "log_filter": "debug"
+        "log_filter": "info"
     },
     "sessions": {
         "session_1": {

@@ -8,6 +8,7 @@
 #include "Rtp.h" 
 #include "PlcHandler.h"
 #include <optional>
+#include "DelayEstimator.h"
 
 namespace VTM
 {
@@ -16,8 +17,7 @@ namespace VTM
 		class JitterBuffer
 		{
 		public:
-			static constexpr size_t kTopDelay = 40;
-			static constexpr size_t kTimingHistoryCount = DelayHistogram::kTimingHistoryCount;
+			static constexpr size_t kMaxBufferSize = 200;
 
 			struct JitterBufferPacket
 			{
@@ -47,15 +47,13 @@ namespace VTM
 			void set_buffer_steps(int step) noexcept;
 			void set_arrival_tolerance(int tolerance) noexcept;
 			size_t get_available_packet_count() const noexcept;
-			void set_concealer(uint32_t ssrc, const std::string& codec);
+			void set_concealer(uint32_t ssrc, std::string_view codec);
 
 		private:
-			int16_t compute_optimal_delay();
-			void record_packet_timing(int timing);
-			void adjust_all_timings(int16_t amount);
 			void recalculate_delay();
 			void clean_old_packets();
 			bool is_duplicate_packet(const JitterBufferPacket& packet) const noexcept;
+			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_oldest_timestamp();
 			void sync_playout_timestamp_to_oldest();
 			void handle_interpolation_request(JitterBufferPacket& packet, uint32_t desired_duration);
 			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_best_packet(uint32_t desired_duration);
@@ -72,17 +70,13 @@ namespace VTM
 			uint32_t last_returned_timestamp_ = 0;
 			uint32_t next_retrieval_deadline_ = 0;
 			int app_buffered_duration_ = 0;
-			int delay_step_size_ = 0;
 			int conceal_unit_duration_ = 0;
 			bool is_reset_= true;
 			int interpolation_duration_ = 0;
-			DelayHistogram delay_histogram_;
-			int late_packet_window_duration_ = 0;
-			int late_packet_subwindow_duration_ = 0;
-			int latency_cost_factor_ = 0;
 			int consecutive_lost_packets_count_ = 0;
 			uint16_t last_returned_sequence_number_ = 0;
 			int arrival_tolerance_ts_ = 0;
+			DelayEstimator delay_estimator_;
 			std::unique_ptr<PlcHandler> concealer_;
 		};
 	}

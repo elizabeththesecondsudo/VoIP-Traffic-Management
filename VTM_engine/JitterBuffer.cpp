@@ -12,7 +12,8 @@ namespace VTM
     {
         using JitterBufferIterator = std::deque<JitterBuffer::JitterBufferPacket>::iterator;
 
-        JitterBuffer::JitterBuffer(int delay_step) noexcept
+        JitterBuffer::JitterBuffer(int delay_step) noexcept 
+            : delay_estimator_(delay_step)
         {
             constexpr int kDefaultMaxLateRate = 4;
             constexpr int kDefaultMargin = 0;
@@ -41,7 +42,8 @@ namespace VTM
                 /*As soon as we discover the packet is late we want the histogram to see that right away,
                 so the cost‐function can boost the buffer size before the next playout tick.*/
                 LOG_DEBUG(std::format("JitterBuffer::push(): Packet is late. ts={}", packet.timestamp));
-                record_packet_timing(static_cast<int>(packet.timestamp) - static_cast<int>(next_retrieval_deadline_) - arrival_tolerance_ts_);
+                delay_estimator_.record_packet_timing(static_cast<int>(packet.timestamp) - 
+                    static_cast<int>(next_retrieval_deadline_) - arrival_tolerance_ts_);
             }
 
             if (consecutive_lost_packets_count_ > kLostPacketsThreshold)
@@ -50,22 +52,32 @@ namespace VTM
                 reset();
             }
             /* Only insert the packet if it's not too late */
-            if (is_reset_ || RtpUtilities::is_timestamp_newer_or_equal(packet.timestamp + packet.duration + delay_step_size_, next_playout_timestamp_))
+            if (is_reset_ || RtpUtilities::is_timestamp_newer_or_equal(packet.timestamp +
+                packet.duration + delay_estimator_.delay_step_ts(), next_playout_timestamp_))
             {
                 if (is_duplicate_packet(packet))
                 {
-                    LOG_DEBUG(std::format("JitterBuffer::push(): Duplicate RTP packet ignored. ts={}", packet.timestamp));
+                    LOG_WARNING(std::format("JitterBuffer::push(): Duplicate RTP packet ignored. ts={}", packet.timestamp));
+                    return;
                 }
-                else
+
+                if (buffer_.size() >= kMaxBufferSize) 
                 {
-                    packet.arrival = (is_reset_ || late) ? 0 : next_retrieval_deadline_; //if late mark that we already charged this one
-                    LOG_DEBUG(std::format("JitterBuffer::push(): Packet accepted, ts={}", packet.timestamp));
-                    buffer_.push_back(std::move(packet));
+                    auto remove_packet = find_oldest_timestamp();
+                    if (remove_packet != buffer_.end()) 
+                    {
+                        LOG_WARNING(std::format("JitterBuffer::push(): Buffer overflow, removing oldest packet. ts={}", remove_packet->timestamp));
+                        buffer_.erase(remove_packet);
+                    }
                 }
+                
+                packet.arrival = (is_reset_ || late) ? 0 : next_retrieval_deadline_; //if late mark that we already charged this one
+                LOG_TRACE(std::format("JitterBuffer::push(): Packet accepted, ts={}", packet.timestamp));
+                buffer_.push_back(std::move(packet));
             }
             else
             {
-                LOG_DEBUG(std::format("JitterBuffer::push(): Packet rejected, ts={}", packet.timestamp));
+                LOG_WARNING(std::format("JitterBuffer::push(): Packet rejected, ts={}", packet.timestamp));
             }
         }
 
@@ -97,7 +109,7 @@ namespace VTM
 
             if (remove_packet != buffer_.end()) 
             {
-                LOG_DEBUG("JitterBuffer::pop(): Found suitable packet.");
+                LOG_TRACE("JitterBuffer::pop(): Found suitable packet.");
                 JitterBufferPacket packet;
                 consume_packet(packet, remove_packet, desired_duration);
                 return packet;
@@ -111,14 +123,14 @@ namespace VTM
 
         void JitterBuffer::advance_time()
         {
-            LOG_DEBUG("JitterBuffer::advance_time(): advancing time...");
+            LOG_TRACE("JitterBuffer::advance_time(): advancing time...");
 
             recalculate_delay();
 
             if (app_buffered_duration_ >= 0)
             {
                 next_retrieval_deadline_ = next_playout_timestamp_ - app_buffered_duration_;
-                LOG_DEBUG(std::format(
+                LOG_TRACE(std::format(
                     "JitterBuffer::advance_time(): next_retrieval_deadline = {} - {} = {}",
                     next_playout_timestamp_, app_buffered_duration_, next_retrieval_deadline_));
 
@@ -141,13 +153,12 @@ namespace VTM
         void JitterBuffer::set_max_late_rate(int max_late_rate) noexcept
         {
             if (max_late_rate <= 0) return;
-            late_packet_window_duration_ = 100 * kTopDelay / max_late_rate;
-            late_packet_subwindow_duration_ = late_packet_window_duration_ / kTimingHistoryCount;
+            delay_estimator_.set_windows_duration(max_late_rate);
         }
 
         void JitterBuffer::set_buffer_steps(int step) noexcept
         {
-            delay_step_size_ = step;
+            delay_estimator_.set_step_delay(step);
             conceal_unit_duration_ = step;
         }
 
@@ -170,7 +181,7 @@ namespace VTM
                 });
         }
 
-        void JitterBuffer::set_concealer(uint32_t ssrc, const std::string& codec)
+        void JitterBuffer::set_concealer(uint32_t ssrc, std::string_view codec)
         {
             if (!concealer_)
             {
@@ -182,113 +193,17 @@ namespace VTM
             }
         }
 
-        int16_t JitterBuffer::compute_optimal_delay()
-        {
-            constexpr int kPenalty = 4;
-
-            /* Number of packet timings we have received (including those we didn't keep) */
-            const size_t total_count = delay_histogram_.total_timings();
-            if (total_count == 0) return 0;
-
-            /* Compute cost for one lost packet */
-            const float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count;
-
-            std::array<size_t, kTimingHistoryCount> positions = { 0 };
-            int best_delay = 0;
-            int worst_delay = 0;
-            int best_cost = std::numeric_limits<int>::max();
-            int16_t optimal_delay = 0;
-            int late_packet_count = 0;
-            bool penalty_applied = false;
-
-            for (size_t round = 0; round < kTopDelay; ++round)
-            {
-                int best_history = -1;
-                int latest = std::numeric_limits<int16_t>::max();
-                /* Pick latest among all sub-windows */
-                for (size_t history = 0; history < kTimingHistoryCount; ++history)
-                {
-                    const auto& timings = delay_histogram_[history]->timings();
-                    const size_t position = positions[history];
-
-                    if (position < timings.size() && timings[position] < latest)
-                    {
-                        latest = timings[position];
-                        best_history = static_cast<int>(history);
-                    }
-                }
-
-                if (best_history < 0) break;
-
-                if (round == 0) worst_delay = latest;
-
-                best_delay = latest;
-
-                latest = Utils::round_down(latest, delay_step_size_);
-                ++positions[best_history];
-                /* Actual cost function that tells us how bad using this delay would be
-                *Cost = latency + penalty for packets arriving too late
-                */
-                const int cost = -latest + static_cast<int>(penalty_factor * late_packet_count);
-                if (cost < best_cost)
-                {
-                    best_cost = cost;
-                    optimal_delay = static_cast<int16_t>(latest);
-                }
-                /* For the next timing we will consider, there will be one more late packet to count */
-                ++late_packet_count;
-                /* penalty if we're going to increase the amount of late packets (hysteresis) */
-                if (latest >= 0 && !penalty_applied)
-                {
-                    penalty_applied = true;
-                    late_packet_count += kPenalty; /* Introduce cost inflation to discourage delay increase */
-                }
-            }
-
-            const int delay_range = best_delay - worst_delay;
-            // Increase the penalty factor proportionally to jitter variability
-            latency_cost_factor_ = 1 + delay_range / kTopDelay;
-
-            if (total_count < kTopDelay && optimal_delay > 0) return 0;
-
-            return optimal_delay;
-        }
-
-        void JitterBuffer::record_packet_timing(int timing)
-        {
-            /*Negative timing - packet arrived after its playback deadline (truly late).*/
-            /*Positive timing - packet arrived before it was needed (extra headroom).*/
-            timing = std::clamp(timing, static_cast<int>(std::numeric_limits<int16_t>::min()), static_cast<int>(std::numeric_limits<int16_t>::max()));
-
-            /* If the current sub-window is full, perform a rotation and discard oldest sub-widow */
-            if (delay_histogram_[0]->total_timings_observed() >= late_packet_subwindow_duration_)
-            {
-                delay_histogram_.rotate();
-            }
-
-            delay_histogram_[0]->record_timing(timing);
-        }
-
-        void JitterBuffer::adjust_all_timings(int16_t amount)
-        {
-            /*Compensate all timings when we do an adjustment of the buffering */
-            for (size_t i = 0; i < kTimingHistoryCount; ++i)
-            {
-                delay_histogram_[i]->shift_timings(amount);
-            }
-        }
-
         void JitterBuffer::recalculate_delay()
         {
-            const int16_t optimal_delay = compute_optimal_delay();
+            const int16_t optimal_delay = delay_estimator_.compute_optimal_delay();
 
             if (optimal_delay == 0)
             {
-                LOG_DEBUG("JitterBuffer::update_delay(): no delay adjustment needed. opt=0");
+                LOG_TRACE("JitterBuffer::update_delay(): no delay adjustment needed. opt=0");
                 return;
             }
 
-            adjust_all_timings(-optimal_delay);
+            delay_estimator_.adjust_all_timings(-optimal_delay);
             next_playout_timestamp_ += optimal_delay;
 
             if (optimal_delay < 0)
@@ -325,14 +240,18 @@ namespace VTM
                 });
         }
 
-        void JitterBuffer::sync_playout_timestamp_to_oldest()
+        JitterBufferIterator JitterBuffer::find_oldest_timestamp()
         {
-            /* Find the oldest packet */
-            auto oldest_packet = std::min_element(buffer_.begin(), buffer_.end(),
+            return std::min_element(buffer_.begin(), buffer_.end(),
                 [](const JitterBufferPacket& a, const JitterBufferPacket& b)
                 {
                     return a.timestamp < b.timestamp;
                 });
+        }
+
+        void JitterBuffer::sync_playout_timestamp_to_oldest()
+        {
+            auto oldest_packet = find_oldest_timestamp();
 
             if (oldest_packet != buffer_.end())
             {
@@ -346,6 +265,11 @@ namespace VTM
             packet.timestamp = next_playout_timestamp_;
             packet.duration = interpolation_duration_;
             packet.sequence_number = last_returned_sequence_number_++;
+            if (!concealer_) 
+            {
+                LOG_ERROR("No concealer set in jitter buffer!");
+                return;
+            }
             packet.data = concealer_->get_packet(packet.sequence_number, packet.timestamp, packet.duration);
             packet.rtp_obj = std::make_unique<PacketParser::RtpPacket>(*packet.data);
             /* Increment the pointer because it got decremented in the delay update */
@@ -432,7 +356,7 @@ namespace VTM
                 /* For packets that arrive in time, we don’t yet know how “early” they are until we actually go to play them.
                 By storing arrival = m_nextRetrievalDeadline, we remember exactly when we could have first used it.
                 Only at playout we compute the difference (timestamp – arrival) to see the true negative (early) or small positive (slightly late) jitter*/
-                record_packet_timing(static_cast<int>(remove_packet->timestamp) -
+                delay_estimator_.record_packet_timing(static_cast<int>(remove_packet->timestamp) -
                     static_cast<int>(remove_packet->arrival) - arrival_tolerance_ts_);
             }
 
@@ -450,7 +374,7 @@ namespace VTM
         {
             consecutive_lost_packets_count_++;
             /* Should we force an increase in the buffer or just do normal interpolation? */
-            const int16_t optimal_delay = compute_optimal_delay();
+            const int16_t optimal_delay = delay_estimator_.compute_optimal_delay();
             const bool insertion = (optimal_delay < 0);
             uint32_t conceal_duration;
 
@@ -458,7 +382,7 @@ namespace VTM
             {
                 conceal_duration = -optimal_delay;
                 /* Shift histogram to compensate */
-                adjust_all_timings(conceal_duration);
+                delay_estimator_.adjust_all_timings(conceal_duration);
                 /* Don't move the m_nextPlayoutTimestamp forward */
             }
             else /* Normal packet loss */
@@ -470,6 +394,11 @@ namespace VTM
             packet.timestamp = next_playout_timestamp_;
             packet.duration = conceal_duration;
             packet.sequence_number = last_returned_sequence_number_++;
+            if (!concealer_)
+            {
+                LOG_ERROR("No concealer set in jitter buffer!");
+                return;
+            }
             packet.data = concealer_->get_packet(packet.sequence_number, packet.timestamp, packet.duration);
             packet.rtp_obj = std::make_unique<PacketParser::RtpPacket>(*packet.data);
             app_buffered_duration_ = static_cast<int>(packet.duration) - static_cast<int>(desired_duration);
@@ -477,18 +406,16 @@ namespace VTM
 
         void JitterBuffer::reset()
         {
-            constexpr int kDefaultTradeoff = 1;
-
             buffer_.clear();
+            delay_estimator_.reset();
             next_playout_timestamp_ = 0;
             next_retrieval_deadline_ = 0;
+            last_returned_timestamp_ = 0;
             is_reset_ = true;
             consecutive_lost_packets_count_ = 0;
             app_buffered_duration_ = 0;
-            latency_cost_factor_ = kDefaultTradeoff;
             last_returned_sequence_number_ = 0;
             arrival_tolerance_ts_ = 0;
-            delay_histogram_.reset();
         }
     }
 }

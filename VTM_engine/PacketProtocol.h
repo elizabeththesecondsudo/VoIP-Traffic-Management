@@ -22,7 +22,7 @@ namespace VTM
         };
 
         const ProtocolInfo& protocol_info(PacketProtocol type);
-        const ProtocolInfo& protocol_info(const std::string& name);
+        const ProtocolInfo& protocol_info(std::string_view name);
     }
 }
 

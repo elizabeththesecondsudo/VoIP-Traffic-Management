@@ -2,6 +2,7 @@
 #include "Logger.h"
 #include "PacketProtocol.h"
 #include "RulesConfig.h"
+#include "JsonMessageBuilder.h"
 
 namespace VTM
 {
@@ -111,7 +112,7 @@ namespace VTM
                 const std::string text = beast::buffers_to_string(ws_read_buffer_.data());
                 ws_read_buffer_.consume(bytes_transferred);
 
-                auto parsed = parse_json_object(text);
+                auto parsed = JsonMessageBuilder::parse_json_object(text);
                 if (!parsed)
                 {
                     LOG_ERROR(std::format("Invalid JSON: {} | raw: {}", parsed.error(), text));
@@ -170,18 +171,6 @@ namespace VTM
 
             writing_active_ = false;
             co_return;
-        }
-
-        std::expected<boost::json::object, std::string> FrontendBridge::parse_json_object(const std::string& text)
-        {
-            boost::system::error_code error;
-            auto value = boost::json::parse(text, error);
-
-            if (error) return std::unexpected(std::format("Parse error: {}", error.message()));
-
-            if (!value.is_object()) return std::unexpected("JSON is not an object");
-
-            return value.as_object();
         }
     }
 }

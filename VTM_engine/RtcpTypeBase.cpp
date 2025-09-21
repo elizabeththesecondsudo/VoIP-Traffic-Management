@@ -12,7 +12,7 @@ namespace VTM
 			constexpr size_t kBlockSize = 24;
 
 			std::vector<BlockReport> blocks;
-			if (blocks_info_view.size() < static_cast<size_t>(count * kBlockSize))
+			if (blocks_info_view.size() < static_cast<size_t>(count * kBlockSize)) 
 			{
 				LOG_ERROR(std::format("Invalid RTCP block reports span. Expected size: {}, actual size: {}", count * kBlockSize, blocks_info_view.size()));
 				flag_ = false;

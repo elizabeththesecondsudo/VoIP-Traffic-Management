@@ -31,9 +31,9 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown protocol: {}", static_cast<int>(type)));
         }
 
-        const ProtocolInfo& protocol_info(const std::string& name)
+        const ProtocolInfo& protocol_info(std::string_view name)
         {
-            std::string lowered = name;
+            std::string lowered(name);
             std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
 
             for (const auto& protocol : kProtocolTable)

@@ -17,18 +17,6 @@ namespace VTM
                 { PayloadType::Speex, "Speex", 15000, kSampleRate },
                 { PayloadType::Opus,  "Opus",  16000, kSampleRate }
             } };
-
-            inline PayloadType codec_from_string(const std::string& name)
-            {
-                std::string lowered = name;
-                std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
-
-                if (lowered == "ulaw") return PayloadType::Ulaw;
-                if (lowered == "alaw") return PayloadType::Alaw;
-                if (lowered == "speex") return PayloadType::Speex;
-                if (lowered == "opus") return PayloadType::Opus;
-                throw std::invalid_argument(std::format("Unknown codec: {}", name));
-            }
         }
 
         const CodecInfo& codec_info(PayloadType pt)
@@ -44,11 +32,21 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown payload type: {}", static_cast<int>(pt)));
         }
 
-        const CodecInfo& codec_info(const std::string& name)
+        const CodecInfo& codec_info(std::string_view name)
         {
-            auto payload_type = codec_from_string(name);
-            const auto& info = codec_info(payload_type);
-            return info;
+            std::string normalized(name);
+            std::transform(normalized.begin(), normalized.end(), normalized.begin(), ::tolower);
+            normalized[0] = static_cast<char>(::toupper(normalized[0]));
+
+            for (const auto& info : kCodecTable)
+            {
+                if (info.name == normalized)
+                {
+                    return info;
+                }
+            }
+
+            throw std::invalid_argument(std::format("Unknown codec: {}", name));
         }
 
         bool is_supported_payload_type(uint8_t pt)

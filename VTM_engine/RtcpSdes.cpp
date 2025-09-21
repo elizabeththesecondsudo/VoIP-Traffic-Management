@@ -30,7 +30,7 @@ namespace VTM
 
         void SourceDescription::parse_sdes_block(std::span<const uint8_t> buffer, size_t& offset) 
         {
-            if (!ensure_available(buffer, offset, sizeof(uint32_t))) 
+            if (!Utils::ensure_available(buffer, offset, sizeof(uint32_t))) 
             {
                 LOG_ERROR("SDES block too short for SSRC.");
                 flag_ = false;
@@ -87,7 +87,7 @@ namespace VTM
 
         std::optional<SourceDescription::SdesItem> SourceDescription::parse_sdes_item(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
         {
-            if (!ensure_available(buffer, offset, sizeof(uint8_t))) 
+            if (!Utils::ensure_available(buffer, offset, sizeof(uint8_t))) 
             {
                 LOG_ERROR("SDES item type byte missing.");
                 flag_ = false;
@@ -107,7 +107,7 @@ namespace VTM
                 return std::nullopt;
             }
 
-            if (!ensure_available(buffer, offset, sizeof(uint8_t)))
+            if (!Utils::ensure_available(buffer, offset, sizeof(uint8_t)))
             {
                 LOG_ERROR("Missing SDES item length byte.");
                 flag_ = false;
@@ -117,7 +117,7 @@ namespace VTM
             item.length = buffer[offset++];
             ++block_len;
 
-            if (!ensure_available(buffer, offset, item.length)) 
+            if (!Utils::ensure_available(buffer, offset, item.length)) 
             {
                 LOG_ERROR(std::format("Not enough bytes for SDES item data. Length: {}", item.length));
                 flag_ = false;
@@ -129,11 +129,6 @@ namespace VTM
             block_len += item.length;
 
             return item;
-        }
-
-        bool SourceDescription::ensure_available(std::span<const uint8_t> buffer, size_t offset, size_t bytes) const 
-        {
-            return buffer.size() >= offset + bytes;
         }
 
         std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes) 

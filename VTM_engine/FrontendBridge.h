@@ -32,7 +32,6 @@ namespace VTM
             boost::asio::awaitable<void> websocket_session(boost::asio::ip::tcp::socket socket);
             boost::asio::awaitable<void> reader_loop();
             boost::asio::awaitable<void> writer_loop();
-            static std::expected<boost::json::object, std::string> parse_json_object(const std::string& text);
 
             boost::asio::io_context io_context_;
             boost::asio::ip::tcp::acceptor acceptor_;

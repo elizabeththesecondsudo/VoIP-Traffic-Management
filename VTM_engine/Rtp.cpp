@@ -83,7 +83,7 @@ namespace VTM
             }
 
             metadata_.csrc_bytes = static_cast<size_t>(header_.csrc_count * sizeof(uint32_t));
-            if (packet.size() < kRtpBasicHeaderSize + metadata_.csrc_bytes)
+            if (!Utils::ensure_available(packet, kRtpBasicHeaderSize, metadata_.csrc_bytes))
             {
                 LOG_ERROR("Packet too short for CSRC list.");
                 return false;
@@ -128,7 +128,7 @@ namespace VTM
                 return true;
             }
 
-            if (packet.size() < metadata_.payload_offset + kRtpBasicExtensionHeaderSize)
+            if (!Utils::ensure_available(packet, metadata_.payload_offset, kRtpBasicExtensionHeaderSize))
             {
                 return false;
             }
@@ -138,7 +138,7 @@ namespace VTM
             metadata_.payload_offset += kRtpBasicExtensionHeaderSize;
 
             metadata_.extension_data_bytes = length * sizeof(uint32_t);
-            if (packet.size() < metadata_.payload_offset + metadata_.extension_data_bytes)
+            if (!Utils::ensure_available(packet, metadata_.payload_offset, metadata_.extension_data_bytes))
             {
                 return false;
             }
@@ -158,7 +158,7 @@ namespace VTM
         {
             LOG_TRACE(std::format("Packet size: {}, Payload offset: {}, Padding: {}", packet.size(), metadata_.payload_offset, metadata_.padding_bytes));
 
-            if (packet.size() < metadata_.payload_offset + metadata_.padding_bytes)
+            if (!Utils::ensure_available(packet, metadata_.payload_offset, metadata_.padding_bytes))
             {
                 LOG_ERROR("Invalid RTP payload bounds.");
                 return false;

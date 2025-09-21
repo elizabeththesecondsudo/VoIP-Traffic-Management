@@ -89,9 +89,10 @@ namespace VTM
                 }
             }, to_codec);
 
-            const auto& info = std::visit([](auto& codec) -> const VTM::AudioTranscoding::CodecInfo& {
-                return VTM::AudioTranscoding::codec_info_of(codec);
-                }, to_codec);
+            const auto& info = std::visit([](auto& codec) -> const CodecInfo& 
+            {
+                return codec_info_of(codec);
+            }, to_codec);
             const uint8_t new_payload_type = static_cast<uint8_t>(info.payload_type);
 
             PacketHandler::RtpPacketEditor::replace_payload(packet, *rtp, raw_payload);

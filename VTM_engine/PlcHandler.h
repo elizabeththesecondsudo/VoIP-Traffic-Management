@@ -3,7 +3,8 @@
 
 #include "Rtp.h"
 #include <memory>
-#include <iostream>
+#include <stdint.h>
+#include "Codec.h"
 
 namespace VTM
 {
@@ -12,18 +13,18 @@ namespace VTM
 		class PlcHandler
 		{
 		public:
-			PlcHandler(uint32_t ssrc, const std::string& codec);
+			using RtpHeader = PacketParser::RtpPacket::RtpHeader;
+
+			PlcHandler(uint32_t ssrc, std::string_view codec);
 			~PlcHandler() = default;
 			std::shared_ptr<std::vector<uint8_t>> get_packet(uint16_t sequence_number, uint32_t timestamp, uint32_t samples);
 			void set_ssrc(uint32_t ssrc) noexcept;
 			
 		private:
 			size_t calculate_payload_size(uint32_t samples) const noexcept;
-			void make_codec_parameters(const std::string& codec) noexcept;
 
-			PacketParser::RtpPacket::RtpHeader header_;
-			int bitrate_ = 0;
-			int sample_rate_ = 0;
+			RtpHeader header_;
+			const AudioTranscoding::CodecInfo& codec_;
 		};
 	}
 }

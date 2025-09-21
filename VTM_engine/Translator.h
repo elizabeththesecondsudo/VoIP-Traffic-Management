@@ -28,8 +28,8 @@ namespace VTM
             static void send_rtp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
             static void send_rtcp(std::shared_ptr<std::vector<uint8_t>> packet, const boost::asio::ip::udp::endpoint& target);
 
-            CodecVariant codec_a_to_b_ = std::monostate{};
-            CodecVariant codec_b_to_a_ = std::monostate{};
+            CodecVariant codec_a_to_b_;
+            CodecVariant codec_b_to_a_;
             const AudioRelay::SessionEndpoints session_endpoints_;
             Qos::TxStatistics stats_a_;
             Qos::TxStatistics stats_b_;

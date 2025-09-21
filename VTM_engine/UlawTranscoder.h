@@ -8,13 +8,13 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        class UlawTranscoder : public Transcoder<UlawTranscoder>
+        class UlawTranscoder : public Transcoder
         {
         public:
             UlawTranscoder() noexcept = default;
-            ~UlawTranscoder() noexcept = default;
-            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
-            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
+            ~UlawTranscoder() noexcept override final = default;
+            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) override final;
+            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) override final;
             static void initialize_lookup_tables() noexcept;
 
         private:

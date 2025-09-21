@@ -10,20 +10,20 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        class OpusTranscoder : public Transcoder<OpusTranscoder>
+        class OpusTranscoder : public Transcoder
         {
         public:
             static constexpr int kMonoChannels = 1;
             static constexpr int kFrameSize = 160; // 20ms 8kHz per channel
 
             OpusTranscoder();
-            ~OpusTranscoder() noexcept;
+            ~OpusTranscoder() noexcept override final;
             OpusTranscoder(const OpusTranscoder& other) = delete;
             OpusTranscoder& operator=(const OpusTranscoder& other) = delete;
             OpusTranscoder(OpusTranscoder&& other) noexcept;
             OpusTranscoder& operator=(OpusTranscoder&& other) noexcept;
-            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio);
-            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio);
+            void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) override final;
+            void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) override final;
 
         private:
             void initialize();
