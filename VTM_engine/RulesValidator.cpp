@@ -4,6 +4,7 @@
 #include <limits>
 #include <sstream>
 #include <format>
+#include "Codec.h"
 
 namespace VTM
 {
@@ -264,13 +265,14 @@ namespace VTM
 
         void RulesValidator::validate_codec(std::string_view section_name, const PropertyTree& section)
         {
-            static const std::unordered_set<std::string> supported{ "Speex", "Alaw", "Opus", "Ulaw" };
             const auto codec_opt = section.get_optional<std::string>("codec");
             if (!codec_opt)
             {
                 add_or_throw(std::format("{}: codec is missing", section_name));
+                return;
             }
-            else if (!supported.count(*codec_opt))
+
+            if (!AudioTranscoding::is_supported_codec_name(*codec_opt))
             {
                 add_or_throw(std::format("{}: unsupported codec '{}'", section_name, *codec_opt));
             }

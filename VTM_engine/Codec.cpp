@@ -17,6 +17,19 @@ namespace VTM
                 { PayloadType::Speex, "Speex", 15000, kSampleRate },
                 { PayloadType::Opus,  "Opus",  16000, kSampleRate }
             } };
+
+            inline std::string normalize_codec_name(std::string_view name)
+            {
+                std::string lowered(name);
+                std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+
+                if (!lowered.empty())
+                {
+                    lowered[0] = static_cast<char>(::toupper(lowered[0]));
+                }
+
+                return lowered;
+            }
         }
 
         const CodecInfo& codec_info(PayloadType pt)
@@ -34,9 +47,7 @@ namespace VTM
 
         const CodecInfo& codec_info(std::string_view name)
         {
-            std::string normalized(name);
-            std::transform(normalized.begin(), normalized.end(), normalized.begin(), ::tolower);
-            normalized[0] = static_cast<char>(::toupper(normalized[0]));
+            std::string normalized = normalize_codec_name(name);
 
             for (const auto& info : kCodecTable)
             {
@@ -59,6 +70,20 @@ namespace VTM
                 }
             }
 
+            return false;
+        }
+
+        bool is_supported_codec_name(std::string_view name)
+        {
+            std::string normalized = normalize_codec_name(name);
+
+            for (const auto& info : kCodecTable)
+            {
+                if (info.name == normalized)
+                {
+                    return true;
+                }
+            }
             return false;
         }
     }

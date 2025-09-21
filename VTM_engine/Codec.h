@@ -32,6 +32,7 @@ namespace VTM
         const CodecInfo& codec_info(PayloadType pt);
         const CodecInfo& codec_info(std::string_view name);
         bool is_supported_payload_type(uint8_t pt);
+        bool is_supported_codec_name(std::string_view name);
 
         class AlawTranscoder;
         class UlawTranscoder;
