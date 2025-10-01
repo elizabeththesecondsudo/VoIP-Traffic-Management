@@ -7,124 +7,108 @@ namespace VTM
 {
     namespace PacketParser
     {
-        RtcpCompoundPacket::RtcpCompoundPacket(std::span<const uint8_t> packet)
+        std::expected<RtcpCompoundPacket, RtcpParsingError> RtcpCompoundPacketParser::Parse(std::span<const uint8_t> buffer)
         {
-            rtcp_compound_packet_.clear();
-            is_compound_rtcp_ = check_packet_structure(packet);
-            if (is_compound_rtcp_) parse_rtcp_compound(packet);
+            RtcpCompoundPacket packet;
+
+            if (buffer.size() < RtcpPacket::kRtcpCommonHeaderSize)
+            {
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TooSmallForHeader));
+            }
+
+            return ValidateFirstRtcpPacket(buffer)
+                .and_then([&]() { return ValidateCompoundStructure(buffer); })
+                .and_then([&](size_t count) 
+                {
+                    packet.rtcp_compound_packet_.reserve(count);
+                    return ParseCompoundPackets(packet, buffer);
+                })
+                .transform([&]() { return packet; });
         }
 
-        bool RtcpCompoundPacket::check_packet_structure(std::span<const uint8_t> packet)
+        std::expected<void, RtcpParsingError> RtcpCompoundPacketParser::ValidateFirstRtcpPacket(std::span<const uint8_t> buffer)
         {
-            using RtcpType = RtcpPacket::RtcpType;
-            constexpr size_t kMinRtcpPacketSize = RtcpPacket::kRtcpCommonHeaderSize;
-
-            if (packet.size() < kMinRtcpPacketSize) 
-            {
-                LOG_ERROR("Packet too small to be a valid RTCP packet.");
-                return false;
-            }
-
-            const uint8_t first_byte = packet[0];
+            const uint8_t first_byte = buffer[0];
             const uint8_t first_packet_padding = (first_byte >> 5) & 0x01;
-            const uint8_t first_packet_type = packet[1];
+            const uint8_t first_packet_type = buffer[1];
 
             // First RTCP packet must be SR or RR, and must not use padding
-            if (first_packet_padding) 
+            if (first_packet_padding)
             {
-                LOG_ERROR("First RTCP packet has padding set. Invalid for compound.");
-                return false;
-            }
-            if (first_packet_type != static_cast<uint8_t>(RtcpType::SR) && first_packet_type != static_cast<uint8_t>(RtcpType::RR)) 
-            {
-                LOG_WARNING(std::format("First RTCP packet is not SR or RR. Found type: {}", first_packet_type));
-                return false;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::FirstPacketHasPadding));
             }
 
+            if (first_packet_type != static_cast<uint8_t>(RtcpPacket::RtcpType::Sr) && 
+                first_packet_type != static_cast<uint8_t>(RtcpPacket::RtcpType::Rr))
+            {
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::FirstPacketNotSrOrRr));
+            }
+
+            return {};
+        }
+
+        std::expected<size_t, RtcpParsingError> RtcpCompoundPacketParser::ValidateCompoundStructure(std::span<const uint8_t> buffer)
+        {
             size_t offset = 0;
-            size_t valid_packets = 0;
+            size_t valid_packets_count = 0;
 
-            while (offset + kMinRtcpPacketSize <= packet.size())
+            while (offset + RtcpPacket::kRtcpCommonHeaderSize <= buffer.size())
             {
-                const uint8_t version = (packet[offset] >> 6) & 0x03;
-                const uint8_t type = packet[offset + 1];
-                const uint16_t length_field = Utils::read_uint16(packet, offset + 2);
+                const uint8_t version = (buffer[offset] >> 6) & 0x03;
+                const uint8_t type = buffer[offset + 1];
+                const uint16_t length_field = Utils::ReadUint16(buffer, offset + 2);
                 const size_t packet_length = (static_cast<size_t>(length_field) + 1) * sizeof(uint32_t);
 
-                // Validate RTCP header
-                if (version != RtpPacket::kRtpVersion) 
+                if (version != RtpPacket::kRtpVersion)
                 {
-                    LOG_ERROR(std::format("Invalid RTCP version: {}", version));
-                    return false;
+                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidVersion));
                 }
 
-                if (type < static_cast<uint8_t>(RtcpType::SR) || type > static_cast<uint8_t>(RtcpType::APP))
+                if (type < static_cast<uint8_t>(RtcpPacket::RtcpType::Sr) || type > static_cast<uint8_t>(RtcpPacket::RtcpType::App))
                 {
-                    LOG_ERROR(std::format("Invalid RTCP packet type: {}", type));
-                    return false;
-                }                
-                
-                if (offset + packet_length > packet.size()) 
+                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPacketType));
+                }
+
+                if (offset + packet_length > buffer.size())
                 {
-                    LOG_ERROR(std::format("RTCP packet length exceeds buffer. Offset: {}, Length: {}", offset, packet_length));
-                    return false;
+                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::PacketTooLong));
                 }
 
                 offset += packet_length;
-                ++valid_packets;
+                ++valid_packets_count;
             }
 
-            // Ensure all bytes were consumed
-            if (offset != packet.size()) 
+            if (offset != buffer.size())
             {
-                LOG_ERROR(std::format("RTCP packet parsing ended with trailing data. Offset: {}, Packet size: {}", offset, packet.size()));
-                return false;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TrailingDataAfterLastPacket));
             }
 
-            LOG_DEBUG(std::format("Detected {} valid RTCP packets in compound.", valid_packets));
-            // Pre-allocate for actual parsing later
-            rtcp_compound_packet_.reserve(valid_packets);
-
-            return true;
+            return valid_packets_count;
         }
 
-        void RtcpCompoundPacket::parse_rtcp_compound(std::span<const uint8_t> packet)
+        std::expected<void, RtcpParsingError> RtcpCompoundPacketParser::ParseCompoundPackets(RtcpCompoundPacket& packet, std::span<const uint8_t> buffer)
         {
             size_t offset = 0;
-            size_t packet_index = 0;
 
-            while (offset < packet.size() && is_compound_rtcp_)
+            while (offset < buffer.size())
             {
-                uint16_t length_field = Utils::read_uint16(packet, offset + 2);
+                uint16_t length_field = Utils::ReadUint16(buffer, offset + 2);
                 size_t packet_length = (static_cast<size_t>(length_field + 1)) * sizeof(uint32_t);
-                auto rtcp_packet_view = packet.subspan(offset, packet_length);
-                RtcpPacket rtcp_packet(rtcp_packet_view);
-
-                if (!rtcp_packet.is_packet_rtcp())
+                auto rtcp_packet_view = buffer.subspan(offset, packet_length);
+                auto result = RtcpPacketParser::Parse(rtcp_packet_view);
+                if (!result)
                 {
-                    LOG_ERROR("Failed to parse RTCP packet at index " + std::to_string(packet_index));
-                    clear();
-                    break;
+                    return std::unexpected(result.error());
                 }
-
-                offset += rtcp_packet.packet_length();
-                rtcp_compound_packet_.push_back(std::move(rtcp_packet));
+                packet.rtcp_compound_packet_.push_back(*result);
+                offset += packet_length;
             }
-        }
 
-        void RtcpCompoundPacket::clear() noexcept
-        {
-            rtcp_compound_packet_.clear();
-            is_compound_rtcp_ = false;
+            return {};
         }
 
         std::ostream& operator<<(std::ostream& os, const RtcpCompoundPacket& packet)
         {
-            if (!packet.is_compound_rtcp_)
-            {
-                os << "This is not a valid compound RTCP packet.\n";
-                return os;
-            }
             os << "Compound RTCP Packet (Total " << packet.rtcp_compound_packet_.size() << " individual RTCP packets):\n";
             for (size_t i = 0; i < packet.rtcp_compound_packet_.size(); ++i)
             {
@@ -136,4 +120,3 @@ namespace VTM
         }
     }
 }
-

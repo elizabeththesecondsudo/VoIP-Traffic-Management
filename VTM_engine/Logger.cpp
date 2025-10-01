@@ -19,24 +19,24 @@ namespace VTM
 
 		Logger::Logger()
 		{
-			auto& rules = Config::RulesManager::instance();
-			current_file_path_ = rules.get_value<std::string>("logging.file_path");
-			current_severity_ = rules.get_value<std::string>("logging.log_filter");
+			auto& rules = Config::RulesManager::Instance();
+			current_file_path_ = rules.GetValue<std::string>("logging.file_path");
+			current_severity_ = rules.GetValue<std::string>("logging.log_filter");
 
-			setup_sinks(current_file_path_);
-			set_severity_filter(current_severity_);
+			SetupSinks(current_file_path_);
+			SetSeverityFilter(current_severity_);
 
 			logging::add_common_attributes();
 			logging::core::get()->add_global_attribute("ThreadID", logging::attributes::current_thread_id());
 		}
 
-		Logger& Logger::instance()
+		Logger& Logger::Instance()
 		{
 			static Logger instance;
 			return instance;
 		}
 
-		void Logger::set_severity_filter(std::string_view severity_level)
+		void Logger::SetSeverityFilter(std::string_view severity_level)
 		{
 			std::string lowered(severity_level);
 			std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
@@ -55,7 +55,7 @@ namespace VTM
 			);
 		}
 
-		void Logger::setup_sinks(const std::string& file_path)
+		void Logger::SetupSinks(const std::string& file_path)
 		{
 			logging::core::get()->remove_all_sinks();
 
@@ -74,24 +74,24 @@ namespace VTM
 			);
 		}
 
-		void Logger::reload_from_rules()
+		void Logger::Reload()
 		{
-			auto& rules = Config::RulesManager::instance();
-			const auto new_file = rules.get_value<std::string>("logging.file_path");
-			const auto new_filter = rules.get_value<std::string>("logging.log_filter");
+			auto& rules = Config::RulesManager::Instance();
+			const auto new_file = rules.GetValue<std::string>("logging.file_path");
+			const auto new_filter = rules.GetValue<std::string>("logging.log_filter");
 
 			const bool file_changed = (new_file != current_file_path_);
 			const bool filter_changed = (new_filter != current_severity_);
 
 			if (file_changed)
 			{
-				setup_sinks(new_file);
+				SetupSinks(new_file);
 				current_file_path_ = new_file;
 			}
 
 			if (filter_changed)
 			{
-				set_severity_filter(new_filter);
+				SetSeverityFilter(new_filter);
 				current_severity_ = new_filter;
 			}
 
@@ -101,32 +101,32 @@ namespace VTM
 			}
 		}
 
-		void Logger::log_trace(std::string_view message)
+		void Logger::LogTrace(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(trace) << message;
 		}
 
-		void Logger::log_debug(std::string_view message)
+		void Logger::LogDebug(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(debug) << message;
 		}
 
-		void Logger::log_warning(std::string_view message)
+		void Logger::LogInfo(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(warning) << message;
 		}
 
-		void Logger::log_info(std::string_view message)
+		void Logger::LogWarning(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(info) << message;
 		}
 
-		void Logger::log_error(std::string_view message)
+		void Logger::LogError(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(error) << message;
 		}
 
-		void Logger::log_fatal(std::string_view message)
+		void Logger::LogFatal(std::string_view message)
 		{
 			BOOST_LOG_TRIVIAL(fatal) << message;
 		}

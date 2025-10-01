@@ -1,5 +1,4 @@
 #include "OpusTranscoder.h"
-#include "Codec.h"
 #include "Logger.h"
 
 namespace VTM
@@ -8,12 +7,12 @@ namespace VTM
     {
         OpusTranscoder::OpusTranscoder()
         {
-            initialize();
+            Initialize();
         }
 
         OpusTranscoder::~OpusTranscoder() noexcept
         {
-            cleanup();
+            Cleanup();
         }
 
         OpusTranscoder::OpusTranscoder(OpusTranscoder&& other) noexcept
@@ -27,7 +26,7 @@ namespace VTM
         {
             if (this != &other)
             {
-                cleanup();
+                Cleanup();
 
                 encoder_state_ = other.encoder_state_;
                 decoder_state_ = other.decoder_state_;
@@ -39,7 +38,7 @@ namespace VTM
             return *this;
         }
 
-        void OpusTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
+        void OpusTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
             static constexpr size_t kMaxPacketSize = 1275; // Worst-case packet size for Opus (RFC6716) is 1275 bytes per frame + headers
 
@@ -63,7 +62,7 @@ namespace VTM
             encoded_audio.resize(encoded_bytes);
         }
 
-        void OpusTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+        void OpusTranscoder::Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
             constexpr int kUseFec = 0;
             const int max_samples = kFrameSize * kMonoChannels; // per channel
@@ -89,7 +88,12 @@ namespace VTM
             linear_pcm_audio.resize(static_cast<size_t>(decoded_samples) * kMonoChannels);
         }
 
-        void OpusTranscoder::initialize()
+        const CodecInfo& OpusTranscoder::Info() const noexcept
+        {
+            return CodecInfoByType(PayloadType::Opus);
+        }
+
+        void OpusTranscoder::Initialize()
         {
             int error;
 
@@ -102,7 +106,7 @@ namespace VTM
 
             opus_encoder_ctl(encoder_state_, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND)); // 8kHz NB
             opus_encoder_ctl(encoder_state_, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE)); // optimize for speech
-            opus_encoder_ctl(encoder_state_, OPUS_SET_BITRATE(codec_info(PayloadType::Opus).bitrate));
+            opus_encoder_ctl(encoder_state_, OPUS_SET_BITRATE(CodecInfoByType(PayloadType::Opus).bitrate));
             opus_encoder_ctl(encoder_state_, OPUS_SET_VBR(0)); // disable VBR for RTP stability
             opus_encoder_ctl(encoder_state_, OPUS_SET_COMPLEXITY(5));
 
@@ -110,12 +114,12 @@ namespace VTM
             if (error != OPUS_OK)
             {
                 LOG_FATAL(std::format("Opus decoder creation failed: {}", opus_strerror(error)));
-                cleanup();
+                Cleanup();
                 throw std::bad_alloc();
             }
         }
 
-        void OpusTranscoder::cleanup() noexcept
+        void OpusTranscoder::Cleanup() noexcept
         {
             if (encoder_state_)
             {

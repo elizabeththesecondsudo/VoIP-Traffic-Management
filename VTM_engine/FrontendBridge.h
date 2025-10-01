@@ -5,13 +5,12 @@
 #include <boost/beast/websocket.hpp>
 #include <boost/asio.hpp>
 #include <boost/asio/awaitable.hpp>
-#include <boost/asio/co_spawn.hpp>
-#include <boost/asio/use_awaitable.hpp>
 #include <boost/json.hpp>
 #include <deque>
 #include <memory>
 #include <string>
 #include <expected>
+#include <thread>
 
 namespace VTM
 {
@@ -20,19 +19,29 @@ namespace VTM
         class FrontendBridge
         {
         public:
+            // === Singleton Access ===
+            static FrontendBridge& Instance();
+
+        public:
+            // === Lifecycle ===
             ~FrontendBridge() noexcept;
             FrontendBridge(const FrontendBridge&) = delete;
             FrontendBridge& operator=(const FrontendBridge&) = delete;
-            static FrontendBridge& instance();
-            void send(const boost::json::object& msg);
+
+        public:
+            // === Public API ===
+            void Send(const boost::json::object& msg);
 
         private:
+            // === Internal routines ===
             FrontendBridge();
-            boost::asio::awaitable<void> accept_loop();
-            boost::asio::awaitable<void> websocket_session(boost::asio::ip::tcp::socket socket);
-            boost::asio::awaitable<void> reader_loop();
-            boost::asio::awaitable<void> writer_loop();
+            boost::asio::awaitable<void> AcceptLoop();
+            boost::asio::awaitable<void> WebsocketSession(boost::asio::ip::tcp::socket socket);
+            boost::asio::awaitable<void> ReaderLoop();
+            boost::asio::awaitable<void> WriterLoop();
 
+        private:
+            // === Internal state ===
             boost::asio::io_context io_context_;
             boost::asio::ip::tcp::acceptor acceptor_;
             std::shared_ptr<boost::beast::websocket::stream<boost::beast::tcp_stream>> websocket_stream_;

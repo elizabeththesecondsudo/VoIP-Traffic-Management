@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <mutex>
-#include "Codec.h"
 #include "G711Constants.h"
 #include "UlawTranscoder.h"
 
@@ -17,9 +16,9 @@ namespace VTM
             { 0x000F, 0x001F, 0x003F, 0x007F, 0x00FF, 0x01FF, 0x03FF, 0x07FF };
         }
 
-        void UlawTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) 
+        void UlawTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
-            initialize_lookup_tables();
+            InitializeLookupTables();
             encoded_audio.resize(linear_pcm_audio.size());
 
             std::transform
@@ -33,9 +32,9 @@ namespace VTM
             );
         }
 
-        void UlawTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+        void UlawTranscoder::Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
-            initialize_lookup_tables();
+            InitializeLookupTables();
             linear_pcm_audio.resize(encoded_audio.size());
 
             std::transform
@@ -48,17 +47,22 @@ namespace VTM
             );
         }
 
-        void UlawTranscoder::initialize_lookup_tables() noexcept
+        const CodecInfo& UlawTranscoder::Info() const noexcept
+        {
+            return CodecInfoByType(PayloadType::Ulaw);
+        }
+
+        void UlawTranscoder::InitializeLookupTables() noexcept
         {
             static std::once_flag ulaw_init_flag;
             std::call_once(ulaw_init_flag, []()
                 {
-                    build_linear_to_ulaw_lut();
-                    build_ulaw_to_linear_lut();
+                    BuildLinearToUlawLut();
+                    BuildUlawToLinearLut();
                 });
         }
 
-        uint8_t UlawTranscoder::linear_to_ulaw(int16_t pcm_value) noexcept
+        uint8_t UlawTranscoder::LinearToUlaw(int16_t pcm_value) noexcept
         {
             uint8_t ulaw_value;
             int16_t sign_mask;
@@ -106,7 +110,7 @@ namespace VTM
             return ulaw_value;
         }
 
-        int16_t UlawTranscoder::ulaw_to_linear(uint8_t ulaw_value) noexcept
+        int16_t UlawTranscoder::UlawToLinear(uint8_t ulaw_value) noexcept
         {
             /* Complement to obtain normal u-law value. */
             ulaw_value = ~ulaw_value;
@@ -126,19 +130,19 @@ namespace VTM
             return pcm_value;
         }
 
-        void UlawTranscoder::build_linear_to_ulaw_lut() noexcept 
+        void UlawTranscoder::BuildLinearToUlawLut() noexcept
         {
             for (size_t i = 0; i < linear_to_ulaw_lut_.size(); ++i) 
             {
-                linear_to_ulaw_lut_[i] = linear_to_ulaw(static_cast<int16_t>(i));
+                linear_to_ulaw_lut_[i] = LinearToUlaw(static_cast<int16_t>(i));
             }
         }
 
-        void UlawTranscoder::build_ulaw_to_linear_lut() noexcept 
+        void UlawTranscoder::BuildUlawToLinearLut() noexcept
         {
             for (size_t i = 0; i < ulaw_to_linear_lut_.size(); ++i) 
             {
-                ulaw_to_linear_lut_[i] = static_cast<uint16_t>(ulaw_to_linear(static_cast<uint8_t>(i)));
+                ulaw_to_linear_lut_[i] = static_cast<uint16_t>(UlawToLinear(static_cast<uint8_t>(i)));
             }
         }
     }

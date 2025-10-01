@@ -1,5 +1,5 @@
+#include <array>
 #include "SpeexTranscoder.h"
-#include "Codec.h"
 #include "Logger.h"
 
 namespace VTM
@@ -8,12 +8,12 @@ namespace VTM
 	{
 		SpeexTranscoder::SpeexTranscoder()
 		{
-			initialize();
+			Initialize();
 		}
 
 		SpeexTranscoder::~SpeexTranscoder() noexcept
 		{
-			cleanup();
+			Cleanup();
 		}
 
 		SpeexTranscoder::SpeexTranscoder(SpeexTranscoder&& other) noexcept
@@ -32,7 +32,7 @@ namespace VTM
 		{
 			if (this != &other)
 			{
-				cleanup();
+				Cleanup();
 
 				encoder_state_ = other.encoder_state_;
 				decoder_state_ = other.decoder_state_;
@@ -47,7 +47,7 @@ namespace VTM
 			return *this;
 		}
 
-		void SpeexTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
+		void SpeexTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
 		{
 			encoded_audio.clear();
 			std::array<int16_t, kFrameSize> frame_data = { 0 };
@@ -78,7 +78,7 @@ namespace VTM
 			}
 		}
 
-		void SpeexTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+		void SpeexTranscoder::Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
 		{
 			constexpr int kNoError = 0;
 			constexpr int kEndOfStream = -1;
@@ -111,7 +111,12 @@ namespace VTM
 			}
 		}
 
-		void SpeexTranscoder::initialize()
+		const CodecInfo& SpeexTranscoder::Info() const noexcept
+		{
+			return CodecInfoByType(PayloadType::Speex);
+		}
+
+		void SpeexTranscoder::Initialize()
 		{
 			encoder_state_ = speex_encoder_init(&speex_nb_mode);
 			if (!encoder_state_)
@@ -132,7 +137,7 @@ namespace VTM
 			speex_bits_init(&decoder_bits_);
 		}
 
-		void SpeexTranscoder::cleanup() noexcept
+		void SpeexTranscoder::Cleanup() noexcept
 		{
 			if (encoder_state_)
 			{

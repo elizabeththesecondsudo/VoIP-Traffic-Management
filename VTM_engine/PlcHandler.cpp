@@ -16,14 +16,14 @@ namespace VTM
 				.sequence_number = 0,
 				.timestamp = 0,
 				.ssrc = ssrc
-			}, codec_(AudioTranscoding::codec_info(codec))
+			}, codec_(AudioTranscoding::CodecInfoByName(codec))
 		{
 			header_.payload_type = static_cast<uint8_t>(codec_.payload_type);
 		}
 
-		std::shared_ptr<std::vector<uint8_t>> PlcHandler::get_packet(uint16_t sequence_number, uint32_t timestamp, uint32_t samples)
+		std::shared_ptr<std::vector<uint8_t>> PlcHandler::GetPacket(uint16_t sequence_number, uint32_t timestamp, uint32_t samples) 
 		{
-			const size_t payload_size = calculate_payload_size(samples);
+			const size_t payload_size = CalculatePayloadSize(samples);
 
 			header_.sequence_number = sequence_number;
 			header_.timestamp = timestamp;
@@ -45,15 +45,15 @@ namespace VTM
 				(header_.payload_type & 0x7F);
 
 			// Sequence number (16 bits)
-			Utils::write_uint16(std::span<uint8_t>(packet).subspan(offset), 0, header_.sequence_number);
+			Utils::WriteUint16(std::span<uint8_t>(packet).subspan(offset), 0, header_.sequence_number);
 			offset += 2;
 
 			// Timestamp (32 bits)
-			Utils::write_uint32(std::span<uint8_t>(packet).subspan(offset), 0, header_.timestamp);
+			Utils::WriteUint32(std::span<uint8_t>(packet).subspan(offset), 0, header_.timestamp);
 			offset += 4;
 
 			// SSRC (32 bits)
-			Utils::write_uint32(std::span<uint8_t>(packet).subspan(offset), 0, header_.ssrc);
+			Utils::WriteUint32(std::span<uint8_t>(packet).subspan(offset), 0, header_.ssrc);
 			offset += 4;
 
 			// Payload: silence (all zeros)
@@ -62,12 +62,12 @@ namespace VTM
 			return packet_ptr;
 		}
 
-		void PlcHandler::set_ssrc(uint32_t ssrc) noexcept
+		void PlcHandler::SetSsrc(uint32_t ssrc) noexcept
 		{
 			header_.ssrc = ssrc;
 		}
 
-		size_t PlcHandler::calculate_payload_size(uint32_t samples) const noexcept
+		size_t PlcHandler::CalculatePayloadSize(uint32_t samples) const noexcept
 		{
 			const int conversion_factor = codec_.sample_rate / 1000;
 			const int payload_in_ms = samples / conversion_factor;

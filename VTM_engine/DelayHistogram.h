@@ -12,20 +12,27 @@ namespace VTM
         class DelayHistogram
         {
         public:
-            static constexpr size_t kTimingHistoryCount = 3;
+            // === Constants ===
+            static constexpr inline size_t kTimingHistoryCount = 3;
 
+        public:
+            // === Lifecycle ===
             DelayHistogram() noexcept;
             ~DelayHistogram() noexcept = default;
-            TimingHistory* operator[](size_t i) noexcept;
-            const TimingHistory* operator[](size_t i) const noexcept;
-            TimingHistory* front() noexcept;
-            void rotate() noexcept;
-            void reset() noexcept;
-            size_t total_timings() const noexcept;
+
+        public:
+            // === Public API ===
+            TimingHistory* operator[](size_t index) noexcept;
+            const TimingHistory* operator[](size_t index) const noexcept;
+            TimingHistory* Front() noexcept;
+            void Rotate() noexcept;
+            void Reset() noexcept;
+            size_t TotalTimings() const noexcept;
 
         private:
-            std::array<TimingHistory, kTimingHistoryCount> histories_storage_; 
-            std::array<TimingHistory*, kTimingHistoryCount> history_views_;    
+            // === Internal state ===
+            std::array<TimingHistory, kTimingHistoryCount> histories_storage_;
+            std::array<TimingHistory*, kTimingHistoryCount> history_views_;
         };
     }
 }

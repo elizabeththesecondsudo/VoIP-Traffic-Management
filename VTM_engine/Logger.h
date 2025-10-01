@@ -7,39 +7,53 @@
 
 namespace VTM
 {
-	namespace Logging
-	{
-		class Logger
-		{
-		public:
-			~Logger() noexcept = default;
-			Logger(const Logger& other) = delete;
-			Logger& operator=(const Logger& other) = delete;
-			static Logger& instance();
-			void set_severity_filter(std::string_view severity_level);
-			void setup_sinks(const std::string& file_path);
-			void reload_from_rules();
-			void log_trace(std::string_view message);
-			void log_debug(std::string_view message);
-			void log_info(std::string_view message);
-			void log_warning(std::string_view message);
-			void log_error(std::string_view message);
-			void log_fatal(std::string_view message);
+    namespace Logging
+    {
+        class Logger
+        {
+        public:
+            // === Singleton Access ===
+            static Logger& Instance();
 
-		private:
-			Logger();
+        public:
+            // === Lifecycle ===
+            ~Logger() noexcept = default;
+            Logger(const Logger&) = delete;
+            Logger& operator=(const Logger&) = delete;
 
-			std::string current_file_path_;
-			std::string current_severity_;
-		};
-	}
+        public:
+            // === Configuration ===
+            void SetSeverityFilter(std::string_view severity_level);
+            void SetupSinks(const std::string& file_path);
+            void Reload();
+
+        public:
+            // === Logging API ===
+            void LogTrace(std::string_view message);
+            void LogDebug(std::string_view message);
+            void LogInfo(std::string_view message);
+            void LogWarning(std::string_view message);
+            void LogError(std::string_view message);
+            void LogFatal(std::string_view message);
+
+        private:
+            // === Construction ===
+            Logger();
+
+        private:
+            // === Internal State ===
+            std::string current_file_path_;
+            std::string current_severity_;
+        };
+    }
 }
 
-#define LOG_TRACE(msg)   VTM::Logging::Logger::instance().log_trace(msg)
-#define LOG_DEBUG(msg)   VTM::Logging::Logger::instance().log_debug(msg)
-#define LOG_INFO(msg)    VTM::Logging::Logger::instance().log_info(msg)
-#define LOG_WARNING(msg) VTM::Logging::Logger::instance().log_warning(msg)
-#define LOG_ERROR(msg)   VTM::Logging::Logger::instance().log_error(msg)
-#define LOG_FATAL(msg)   VTM::Logging::Logger::instance().log_fatal(msg)
+// === Logging Macros ===
+#define LOG_TRACE(msg)   VTM::Logging::Logger::Instance().LogTrace(msg)
+#define LOG_DEBUG(msg)   VTM::Logging::Logger::Instance().LogDebug(msg)
+#define LOG_INFO(msg)    VTM::Logging::Logger::Instance().LogInfo(msg)
+#define LOG_WARNING(msg) VTM::Logging::Logger::Instance().LogWarning(msg)
+#define LOG_ERROR(msg)   VTM::Logging::Logger::Instance().LogError(msg)
+#define LOG_FATAL(msg)   VTM::Logging::Logger::Instance().LogFatal(msg)
 
-#endif // !LOGGER_H
+#endif // LOGGER_H

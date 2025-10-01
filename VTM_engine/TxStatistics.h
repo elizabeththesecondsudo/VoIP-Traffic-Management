@@ -11,12 +11,14 @@ namespace VTM
         class TxStatistics
         {
         public:
-            void on_packet_sent(size_t bytes) noexcept;
-            uint64_t bytes() const noexcept;
-            uint64_t packets() const noexcept;
-            void reset() noexcept;
+            // === Public API ===
+            void OnPacketSent(size_t bytes) noexcept;
+            uint64_t Bytes() const noexcept;
+            uint64_t Packets() const noexcept;
+            void Reset() noexcept;
 
         private:
+            // === Internal State ===
             uint64_t bytes_sent_ = 0;
             uint64_t packets_sent_ = 0;
         };

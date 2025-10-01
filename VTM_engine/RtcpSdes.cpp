@@ -1,129 +1,103 @@
 #include "RtcpSdes.h"
-#include "Logger.h"
 #include "Utils.h"
 
 namespace VTM
 {
     namespace PacketParser
     {
-        SourceDescription::SourceDescription(std::span<const uint8_t> buffer, uint32_t count) 
+        std::expected<RtcpSourceDescription, RtcpParsingError> RtcpSdesParser::Parse(std::span<const uint8_t> buffer, uint32_t count)
         {
-            parse_data(buffer, count);
-        }
-
-        void SourceDescription::parse_data(std::span<const uint8_t> buffer, uint32_t count) 
-        {
+            RtcpSourceDescription sdes;
             size_t offset = 0;
-            LOG_DEBUG(std::format("Constructing SourceDescription with {} block(s).", count));
-            blocks_.reserve(count);
 
-            for (uint32_t i = 0; i < count; ++i) 
+            sdes.blocks_.reserve(static_cast<size_t>(count));
+            for (uint32_t i = 0; i < count; ++i)
             {
-                parse_sdes_block(buffer, offset);
-                if (!flag_)
+                auto result = MakeBlock(buffer, offset);
+                if (!result)
                 {
-                    LOG_ERROR(std::format("Failed to parse SDES block #{}", i + 1));
-                    return;
+                    return std::unexpected(result.error());
                 }
+                sdes.blocks_.push_back(std::move(*result));
             }
+
+            return sdes;
         }
 
-        void SourceDescription::parse_sdes_block(std::span<const uint8_t> buffer, size_t& offset) 
+        std::expected<RtcpSourceDescription::SdesBlock, RtcpParsingError> RtcpSdesParser::MakeBlock(std::span<const uint8_t> buffer, size_t& offset)
         {
-            if (!Utils::ensure_available(buffer, offset, sizeof(uint32_t))) 
+            RtcpSourceDescription::SdesBlock block;
+
+            if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint32_t)))
             {
-                LOG_ERROR("SDES block too short for SSRC.");
-                flag_ = false;
-                return;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::SdesHeaderTooShort));
             }
 
-            SdesBlock block;
-            block.ssrc = Utils::read_uint32(buffer, offset);
-            LOG_DEBUG(std::format("SDES block SSRC: {}", block.ssrc));
+            block.ssrc = Utils::ReadUint32(buffer, offset);
             offset += sizeof(uint32_t);
             size_t block_len = sizeof(uint32_t);
 
-            while (offset < buffer.size()) 
+            while (offset < buffer.size())
             {
-                auto item_opt = parse_sdes_item(buffer, block_len, offset);
-                if (!item_opt)
+                auto result = MakeItem(buffer, block_len, offset);
+                if (!result)
                 {
-                    LOG_ERROR("Failed to parse SDES item.");
-                    return;
+                    return std::unexpected(result.error());
                 }
 
-                auto& item = *item_opt;
-                if (item.type == static_cast<uint8_t>(SdesType::End))
-                {
-                    LOG_DEBUG("SDES item: END marker found.");
-                    break;
-                }
+                auto& item = *result;
+                if (item.type == static_cast<uint8_t>(RtcpSourceDescription::SdesType::End)) break;
 
-                LOG_DEBUG(std::format("Parsed SDES item: type={}, length={}", item.type, item.length));
                 block.items.push_back(std::move(item));
             }
 
             // Padding to 32-bit boundary
             while ((block_len % sizeof(uint32_t) != 0) && offset < buffer.size())
             {
-                if (buffer[offset++] != 0) 
+                if (buffer[offset++] != 0)
                 {
-                    LOG_ERROR("Invalid SDES block padding.");
-                    flag_ = false;
-                    return;
+                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidSdesBlockPadding));
                 }
                 ++block_len;
             }
 
-            if (block_len % sizeof(uint32_t) != 0) 
+            if (block_len % sizeof(uint32_t) != 0)
             {
-                LOG_ERROR("SDES block not 32-bit aligned after padding.");
-                flag_ = false;
-                return;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidSdesBlockPadding));
             }
 
-            blocks_.push_back(std::move(block));
+            return block;
         }
 
-        std::optional<SourceDescription::SdesItem> SourceDescription::parse_sdes_item(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
-        {
-            if (!Utils::ensure_available(buffer, offset, sizeof(uint8_t))) 
-            {
-                LOG_ERROR("SDES item type byte missing.");
-                flag_ = false;
-                return std::nullopt;
-            }
+        std::expected<RtcpSourceDescription::SdesItem, RtcpParsingError> RtcpSdesParser::MakeItem(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
+        { 
+            RtcpSourceDescription::SdesItem item;
 
-            SdesItem item;
+            if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint8_t)))
+            {
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::MissingSdesItemTypeByte));
+            }
             item.type = buffer[offset++];
             ++block_len;
 
-            if (item.type == static_cast<uint8_t>(SdesType::End)) return item;
-
-            if (item.type < static_cast<uint8_t>(SdesType::Cname) || item.type > static_cast<uint8_t>(SdesType::Priv))
+            if (item.type == static_cast<uint8_t>(RtcpSourceDescription::SdesType::End)) return item;
+            if (item.type < static_cast<uint8_t>(RtcpSourceDescription::SdesType::Cname) ||
+                item.type > static_cast<uint8_t>(RtcpSourceDescription::SdesType::Priv))
             {
-                LOG_ERROR(std::format("Invalid SDES item type: {}", item.type));
-                flag_ = false;
-                return std::nullopt;
+                return std::unexpected(RtcpParsingErrorCode::InvalidSdesItemType);
             }
 
-            if (!Utils::ensure_available(buffer, offset, sizeof(uint8_t)))
+            if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint8_t)))
             {
-                LOG_ERROR("Missing SDES item length byte.");
-                flag_ = false;
-                return std::nullopt;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::MissingSdesItemLengthByte));
             }
-
             item.length = buffer[offset++];
             ++block_len;
 
-            if (!Utils::ensure_available(buffer, offset, item.length)) 
+            if (!Utils::EnsureAvailable(buffer, offset, item.length))
             {
-                LOG_ERROR(std::format("Not enough bytes for SDES item data. Length: {}", item.length));
-                flag_ = false;
-                return std::nullopt;
+                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::SdesItemTooLong));
             }
-
             item.data.assign(buffer.begin() + offset, buffer.begin() + offset + item.length);
             offset += item.length;
             block_len += item.length;
@@ -131,16 +105,10 @@ namespace VTM
             return item;
         }
 
-        std::ostream& operator<<(std::ostream& os, const SourceDescription& sdes) 
+        std::ostream& operator<<(std::ostream& os, const RtcpSourceDescription& sdes)
         {
-            if (!sdes.flag_) 
-            {
-                os << "Not a valid SDES packet.";
-                return os;
-            }
-
             os << "SDES Blocks:\n";
-            for (const auto& block : sdes.blocks_) 
+            for (const auto& block : sdes.blocks_)
             {
                 os << "SSRC: " << block.ssrc << "\n";
                 for (const auto& item : block.items) {
@@ -157,4 +125,4 @@ namespace VTM
             return os;
         }
     }
-} 
+}

@@ -12,8 +12,9 @@ namespace VTM
         class RtpPacketEditor
         {
         public:
-            static void replace_payload(std::vector<uint8_t>& packet, const PacketParser::RtpPacket& rtp, const std::vector<uint8_t>& new_payload);
-            static void update_payload_type(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept;
+            // === Public API ===
+            static void ReplacePayload(std::vector<uint8_t>& packet, const PacketParser::RtpPacket& rtp, const std::vector<uint8_t>& new_payload);
+            static void UpdatePayloadType(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept;
         };
 	}
 }

@@ -9,22 +9,22 @@ namespace VTM
 {
 	namespace AudioRelay
 	{
-        struct Endpoints
-        {
-            boost::asio::ip::udp::endpoint rtp;
-            boost::asio::ip::udp::endpoint rtcp;
-
-            Endpoints() = default;
-            Endpoints(const Config::RulesManager::SourceConfig& config)
-                :rtp(boost::asio::ip::make_address(config.ip), config.rtp_port),
-                rtcp(boost::asio::ip::make_address(config.ip), config.rtcp_port)
-            {
-
-            }
-        };
-
         struct SessionEndpoints
         {
+            struct Endpoints
+            {
+                boost::asio::ip::udp::endpoint rtp;
+                boost::asio::ip::udp::endpoint rtcp;
+
+                Endpoints() = default;
+                Endpoints(const Config::RulesManager::SourceConfig& config)
+                    :rtp(boost::asio::ip::make_address(config.ip), config.rtp_port),
+                    rtcp(boost::asio::ip::make_address(config.ip), config.rtcp_port)
+                {
+
+                }
+            };
+
             Endpoints A, B;
 
             SessionEndpoints(const std::pair<Config::RulesManager::SourceConfig, Config::RulesManager::SourceConfig>& config_pair)

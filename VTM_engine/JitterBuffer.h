@@ -4,79 +4,133 @@
 #include <deque>
 #include <array>
 #include <memory>
-#include "Rtp.h" 
-#include "PlcHandler.h"
 #include <optional>
+#include <string_view>
+#include "Rtp.h"
+#include "PlcHandler.h"
 #include "DelayEstimator.h"
 
 namespace VTM
 {
-	namespace PacketHandler
-	{
-		class JitterBuffer
-		{
-		public:
-			struct JitterBufferPacket
-			{
-				std::shared_ptr<std::vector<uint8_t>> data;
-				uint32_t timestamp = 0;
-				uint16_t sequence_number = 0;
-				uint32_t duration = 0;
-				std::unique_ptr<PacketParser::RtpPacket> rtp_obj;
-				uint32_t arrival = 0;
+    namespace PacketHandler
+    {
+        class JitterBuffer
+        {
+        public:
+            // === Enumerations ===
+            enum class StatusCode
+            {
+                Ok,
+                Duplicate,
+                Late,
+                Overflow,
+                Rejected,
+                Concealed,
+                Reset,
+                Empty,
+                DelayIncreased,
+                DelayDecreased
+            };
 
-				JitterBufferPacket() = default;
-				JitterBufferPacket(const std::shared_ptr<std::vector<uint8_t>>& data, std::unique_ptr<PacketParser::RtpPacket> packet)
-					:data(data), timestamp(packet->timestamp()), sequence_number(packet->sequence_number()),
-					duration(packet->duration()), rtp_obj(std::move(packet)) 
-				{
+        public:
+            // === Nested Types ===
+            class Status
+            {
+            public:
+                Status(StatusCode code) noexcept : code_(code) {}
+                ~Status() noexcept = default;
 
-				}
-			};
+                operator bool() const noexcept { return code_ == StatusCode::Ok; }
+                std::string_view Message() const noexcept;
 
-			JitterBuffer(int delay_step = 160) noexcept;
-			~JitterBuffer() noexcept = default;
-			void push(std::shared_ptr<std::vector<uint8_t>> data, std::unique_ptr<PacketParser::RtpPacket> rtp_obj);
-			std::optional<JitterBufferPacket> pop(uint32_t desired_duration);
-			void advance_time();
-			void set_remaining_duration(int remaining);
-			void set_max_late_rate(int max_late_rate) noexcept;
-			void set_buffer_steps(int step) noexcept;
-			void set_arrival_tolerance(int tolerance) noexcept;
-			size_t get_available_packet_count() const noexcept;
-			void set_concealer(uint32_t ssrc, std::string_view codec);
+            private:
+                StatusCode code_;
+            };
 
-		private:
-			void recalculate_delay();
-			void clean_old_packets();
-			bool is_duplicate_packet(const JitterBufferPacket& packet) const noexcept;
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_oldest_timestamp();
-			void sync_playout_timestamp_to_oldest();
-			void handle_interpolation_request(JitterBufferPacket& packet, uint32_t desired_duration);
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_best_packet(uint32_t desired_duration);
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_exact_match(uint32_t desired_duration);
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_overlap_match(uint32_t desired_duration);
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_fuzzy_match(uint32_t desired_duration);
-			std::deque<JitterBuffer::JitterBufferPacket>::iterator find_best_partial_fit(uint32_t desired_duration);
-			void consume_packet(JitterBufferPacket& packet, std::deque<JitterBuffer::JitterBufferPacket>::iterator remove_packet, uint32_t desired_duration);
-			void conceal_packet_loss(JitterBufferPacket& packet, uint32_t desired_duration);
-			void reset();
+            struct Packet
+            {
+                std::shared_ptr<std::vector<uint8_t>> data;
+                uint32_t timestamp = 0;
+                uint16_t sequence_number = 0;
+                uint32_t duration = 0;
+                std::unique_ptr<PacketParser::RtpPacket> rtp_obj;
+                uint32_t arrival = 0;
 
-			std::deque<JitterBufferPacket> buffer_;
-			uint32_t next_playout_timestamp_ = 0;
-			uint32_t last_returned_timestamp_ = 0;
-			uint32_t next_retrieval_deadline_ = 0;
-			int app_buffered_duration_ = 0;
-			int conceal_unit_duration_ = 0;
-			bool is_reset_= true;
-			int interpolation_duration_ = 0;
-			int consecutive_lost_packets_count_ = 0;
-			uint16_t last_returned_sequence_number_ = 0;
-			int arrival_tolerance_ts_ = 0;
-			DelayEstimator delay_estimator_;
-			std::unique_ptr<PlcHandler> concealer_;
-		};
-	}
+                Packet() = default;
+
+                Packet(const std::shared_ptr<std::vector<uint8_t>>& data_ptr,
+                    std::unique_ptr<PacketParser::RtpPacket> packet)
+                    : data(data_ptr),
+                    timestamp(packet->Header().timestamp),
+                    sequence_number(packet->Header().sequence_number),
+                    duration(packet->Metadata().duration_ts),
+                    rtp_obj(std::move(packet))
+                {
+                }
+            };
+
+        public:
+            // === Lifecycle ===
+            JitterBuffer(int delay_step = 160) noexcept;
+            ~JitterBuffer() noexcept = default;
+
+        public:
+            // === Core API ===
+            void Push(std::shared_ptr<std::vector<uint8_t>> data, std::unique_ptr<PacketParser::RtpPacket> rtp_obj, Status& status);
+            std::optional<Packet> Pop(uint32_t desired_duration, Status& status);
+            void AdvanceTime(Status& status);
+
+        public:
+            // === Configuration ===
+            void SetMaxLateRate(int max_late_rate) noexcept;
+            void SetBufferSteps(int step) noexcept;
+            void SetArrivalTolerance(int tolerance) noexcept;
+            void SetConcealer(uint32_t ssrc, std::string_view codec);
+
+        public:
+            // === Accessors ===
+            size_t AvailablePacketCount() const noexcept;
+
+        private:
+            // === Internal Processing ===
+            void RecalculateDelay(Status& status);
+            void CleanOldPackets();
+            bool IsDuplicatePacket(const Packet& packet) const noexcept;
+            std::deque<Packet>::iterator FindOldestTimestamp();
+            void SyncPlayoutTimestampToOldest();
+            void HandleInterpolationRequest(Packet& packet, uint32_t desired_duration);
+
+        private:
+            // === Packet Selection ===
+            std::deque<Packet>::iterator FindBestPacket(uint32_t desired_duration);
+            std::deque<Packet>::iterator FindExactMatch(uint32_t desired_duration);
+            std::deque<Packet>::iterator FindOverlapMatch(uint32_t desired_duration);
+            std::deque<Packet>::iterator FindFuzzyMatch(uint32_t desired_duration);
+            std::deque<Packet>::iterator FindBestPartialFit(uint32_t desired_duration);
+
+        private:
+            // === Packet Consumption ===
+            void ConsumePacket(Packet& packet, std::deque<Packet>::iterator remove_packet, uint32_t desired_duration);
+            void ConcealPacketLoss(Packet& packet, uint32_t desired_duration);
+            void Reset();
+
+        private:
+            // === Internal State ===
+            std::deque<Packet> buffer_;
+            uint32_t next_playout_timestamp_ = 0;
+            uint32_t last_returned_timestamp_ = 0;
+            uint32_t next_retrieval_deadline_ = 0;
+            int app_buffered_duration_ = 0;
+            int conceal_unit_duration_ = 0;
+            bool is_reset_ = true;
+            int interpolation_duration_ = 0;
+            int consecutive_lost_packets_count_ = 0;
+            uint16_t last_returned_sequence_number_ = 0;
+            int arrival_tolerance_ts_ = 0;
+            DelayEstimator delay_estimator_;
+            std::unique_ptr<PlcHandler> concealer_;
+        };
+    }
 }
 
-#endif // !JITTER_BUFFER_H
+#endif // JITTER_BUFFER_H

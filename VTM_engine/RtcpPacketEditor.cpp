@@ -5,23 +5,27 @@ namespace VTM
 {
 	namespace PacketHandler
 	{
-        void RtcpPacketEditor::update_sender_report(std::vector<uint8_t>& rtcp_packet, const PacketParser::RtcpCompoundPacket& rtcp_obj, const Qos::TxStatistics& stats)
+        void RtcpPacketEditor::UpdateSenderReport(std::vector<uint8_t>& rtcp_packet, const PacketParser::RtcpCompoundPacket& rtcp_obj, const Qos::TxStatistics& stats)
         {
-            const uint32_t bytes_sent = static_cast<uint32_t>(stats.bytes());
-
+            const uint32_t bytes_sent = static_cast<uint32_t>(stats.Bytes());
             size_t offset = 0;
-            const auto& compound = rtcp_obj.compound_packet();
+            const auto& compound = rtcp_obj.CompoundPacket();
 
             for (const auto& packet : compound)
             {
-                if (packet.type() == PacketParser::RtcpPacket::RtcpType::SR)
-                {
-                    Utils::write_uint32(std::span<uint8_t>(rtcp_packet).subspan(offset + 24), 0, bytes_sent);
-                    LOG_DEBUG(std::format("Updated RTCP SR with bytes_sent={}", bytes_sent));
-                }
+                std::visit([&](const auto& pkt)
+                    {
+                        using T = std::decay_t<decltype(pkt)>;
+                        if constexpr (std::is_same_v<T, PacketParser::RtcpSenderReport>)
+                        {
+                            Utils::WriteUint32(std::span<uint8_t>(rtcp_packet).subspan(offset + 24), 0, bytes_sent);
+                            LOG_DEBUG(std::format("Updated RTCP SR with bytes_sent={}", bytes_sent));
+                        }
+                    }, packet.TypeInfo());
 
-                offset += packet.packet_length();
+                offset += packet.Metadata().length_bytes;
             }
         }
+
 	}
 }

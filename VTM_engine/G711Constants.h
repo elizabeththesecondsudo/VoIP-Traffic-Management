@@ -9,12 +9,12 @@ namespace VTM
     {
         namespace G711
         {
-            static constexpr int16_t kSegShift = 4;
-            static constexpr int16_t kQuantMask = 0x0F;
-            static constexpr int16_t kSegMask = 0x70;
-            static constexpr int16_t kSignBit = 0x80;
-            static constexpr int16_t kBias = 0x84;
-            static constexpr int16_t kClip = 8159;
+            constexpr inline int16_t kSegShift = 4;
+            constexpr inline int16_t kQuantMask = 0x0F;
+            constexpr inline int16_t kSegMask = 0x70;
+            constexpr inline int16_t kSignBit = 0x80;
+            constexpr inline int16_t kBias = 0x84;
+            constexpr inline int16_t kClip = 8159;
         }
     }
 }

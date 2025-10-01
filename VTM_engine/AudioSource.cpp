@@ -1,7 +1,11 @@
-﻿#include "AudioSource.h"
+﻿#include <boost/asio/co_spawn.hpp>
+#include <boost/asio/detached.hpp>
+#include <boost/asio/use_awaitable.hpp>
+#include <boost/uuid/uuid_io.hpp>
+#include <chrono>
+#include "AudioSource.h"
 #include "RtpUtilities.h"
 #include "Logger.h"
-#include <boost/uuid/uuid_io.hpp>
 #include "JsonMessageBuilder.h"
 #include "FrontendBridge.h"
 #include "Typedefs.h"
@@ -10,11 +14,11 @@ namespace VTM
 {
 	namespace AudioRelay
 	{
-		AudioSource::AudioSource(const Config::RulesManager::SourceConfig& config, boost::asio::io_context& io_context, boost::uuids::uuid id, const std::shared_ptr<AudioTranscoding::Translator>& translator, const Endpoints& endpoints)
+		AudioSource::AudioSource(const Config::RulesManager::SourceConfig& config, boost::asio::io_context& io_context, boost::uuids::uuid id, const std::shared_ptr<AudioTranscoding::Translator>& translator, const SessionEndpoints::Endpoints& endpoints)
 			:endpoints_(endpoints), codec_(config.codec), playout_timer_(io_context),
 			translator_(translator), session_id_(id), stream_monitor_(session_id_, endpoints_)
 		{
-			net::co_spawn(io_context, playout_loop(), net::detached);
+			net::co_spawn(io_context, PlayoutLoop(), net::detached);
 		}
 
 		AudioSource::~AudioSource() noexcept
@@ -22,18 +26,18 @@ namespace VTM
 			playout_timer_.cancel();
 		}
 
-		void AudioSource::handle_rtp_packet(std::shared_ptr<std::vector<uint8_t>> buffer, std::unique_ptr<PacketParser::RtpPacket> rtp_obj)
+		void AudioSource::HandleRtpPacket(std::shared_ptr<std::vector<uint8_t>> buffer, std::unique_ptr<PacketParser::RtpPacket> rtp_obj)
 		{
-			if (stream_monitor_.packets_received() == 0)
+			if (stream_monitor_.PacketsReceived() == 0)
 			{
-				initialize_rtp_tracking(*rtp_obj);
+				InitializeRtpTracking(*rtp_obj);
 			}
 			else
 			{
-				const uint16_t sequence_number = rtp_obj->sequence_number();
-				if (PacketHandler::RtpUtilities::is_sequence_number_newer(sequence_number, sequence_tracking_.last_seen))
+				const uint16_t sequence_number = rtp_obj->Header().sequence_number;
+				if (PacketHandler::RtpUtilities::IsSequenceNumberNewer(sequence_number, sequence_tracking_.last_seen))
 				{
-					if (PacketHandler::RtpUtilities::is_wrap_around(sequence_number, sequence_tracking_.last_seen))
+					if (PacketHandler::RtpUtilities::IsWrapAround(sequence_number, sequence_tracking_.last_seen))
 					{
 						sequence_tracking_.wrap_cycles++;
 					}
@@ -42,29 +46,63 @@ namespace VTM
 				LOG_DEBUG(std::format("Processed RTP packet: {}", sequence_number));
 			}
 
-			stream_monitor_.update_receive_stats(buffer->size());
-			jitter_buffer_.push(buffer, std::move(rtp_obj));
+			stream_monitor_.UpdateReceiveStats(buffer->size());
+			PacketHandler::JitterBuffer::Status status(PacketHandler::JitterBuffer::StatusCode::Ok);
+			jitter_buffer_.Push(buffer, std::move(rtp_obj), status);
+			if (!status)
+			{
+				LOG_ERROR(status.Message());
+			}
+			else
+			{
+				LOG_DEBUG(status.Message());
+			}
 			//translator_->transcode(buffer, std::move(rtp_obj), endpoints_.rtp);
 		}
 
-		void AudioSource::handle_rtcp_packet(std::shared_ptr<std::vector<uint8_t>> buffer, const PacketParser::RtcpCompoundPacket& compound)
+		void AudioSource::HandleRtcpPacket(std::shared_ptr<std::vector<uint8_t>> buffer, const PacketParser::RtcpCompoundPacket& compound)
 		{
-			const auto& packets = compound.compound_packet();
+			const auto& packets = compound.CompoundPacket();
 
 			for (const auto& packet : packets)
 			{
-				switch (packet.type())
-				{
-				case PacketParser::RtcpPacket::RtcpType::SR: stream_monitor_.handle_sr_packets(packet); break;
-				case PacketParser::RtcpPacket::RtcpType::RR: stream_monitor_.handle_rr_packets(packet); break;
-				case PacketParser::RtcpPacket::RtcpType::SDES: stream_monitor_.handle_sdes_packets(packet); break;
-				}
+				std::visit([this](const auto& pkt)
+					{
+						using T = std::decay_t<decltype(pkt)>;
+						if constexpr (std::is_same_v<T, PacketParser::RtcpSenderReport>)
+						{
+							stream_monitor_.HandleSenderReport(pkt);
+						}
+						else if constexpr (std::is_same_v<T, PacketParser::RtcpReceptionReport>)
+						{
+							stream_monitor_.HandleReceptionReport(pkt);
+						}
+						else if constexpr (std::is_same_v<T, PacketParser::RtcpSourceDescription>)
+						{
+							stream_monitor_.HandleSourceDescription(pkt);
+						}
+					}, packet.TypeInfo());
 			}
 
-			translator_->update_and_forward_rtcp(std::move(buffer), compound, endpoints_.rtcp);
+			translator_->UpdateAndForwardRtcp(std::move(buffer), compound, endpoints_.rtcp);
 		}
 
-		net::awaitable<void> AudioSource::playout_loop()
+		void AudioSource::SetupSsrc(uint32_t ssrc)
+		{
+			stream_monitor_.SetSsrc(ssrc);
+			jitter_buffer_.SetConcealer(ssrc, codec_);
+		}
+
+		void AudioSource::InitializeRtpTracking(const PacketParser::RtpPacket& packet)
+		{
+			sequence_tracking_.base = sequence_tracking_.last_seen = packet.Header().sequence_number;
+			const uint32_t ssrc = packet.Header().ssrc;
+			SetupSsrc(ssrc);
+
+			LOG_INFO(std::format("Initialized RTP source with base sequence: {}", sequence_tracking_.base));
+		}
+
+		net::awaitable<void> AudioSource::PlayoutLoop()
 		{
 			constexpr std::chrono::milliseconds kTickInterval{ 20 };
 			constexpr uint32_t kFrameTs = 160;
@@ -90,30 +128,27 @@ namespace VTM
 				std::shared_ptr<std::vector<uint8_t>> out;
 				std::unique_ptr<PacketParser::RtpPacket> rtp;
 
-				if (auto packet_opt = jitter_buffer_.pop(kFrameTs))
+				PacketHandler::JitterBuffer::Status status(PacketHandler::JitterBuffer::StatusCode::Ok);
+				if (auto packet_opt = jitter_buffer_.Pop(kFrameTs, status))
 				{
 					out = std::move(packet_opt->data);
 					rtp = std::move(packet_opt->rtp_obj);
 				}
 
-				translator_->transcode(out, std::move(rtp), endpoints_.rtp);
-				jitter_buffer_.advance_time();
+				if (!status) 
+				{
+					LOG_WARNING(status.Message());
+				}
+
+				translator_->Transcode(out, std::move(rtp), endpoints_.rtp);
+
+				status = PacketHandler::JitterBuffer::StatusCode::Ok;
+				jitter_buffer_.AdvanceTime(status);
+				if (!status)
+				{
+					LOG_WARNING(status.Message());
+				}
 			}
-		}
-
-		void AudioSource::initialize_rtp_tracking(const PacketParser::RtpPacket& packet)
-		{
-			sequence_tracking_.base = sequence_tracking_.last_seen = packet.sequence_number();
-			const uint32_t ssrc = packet.ssrc();
-			setup_ssrc(ssrc);
-
-			LOG_INFO(std::format("Initialized RTP source with base sequence: {}", sequence_tracking_.base));
-		}
-
-		void AudioSource::setup_ssrc(uint32_t ssrc) 
-		{
-			stream_monitor_.set_ssrc(ssrc);
-			jitter_buffer_.set_concealer(ssrc, codec_);
 		}
 	}
 }

@@ -7,16 +7,16 @@ namespace VTM
 	{
 		TimingHistory::TimingHistory() noexcept
 		{
-			reset();
+			Reset();
 		}
 
-		void TimingHistory::reset() noexcept
+		void TimingHistory::Reset() noexcept
 		{
 			total_timings_observed_ = 0;
 			timings_.clear();
 		}
 
-		void TimingHistory::record_timing(int16_t timing)
+		void TimingHistory::RecordTiming(int16_t timing)
 		{
 			constexpr size_t kWindowCapacity = 40;
 
@@ -26,12 +26,15 @@ namespace VTM
 
 			auto position = std::lower_bound(timings_.begin(), timings_.end(), timing, std::greater<int16_t>());
 
-			if (timings_.size() == kWindowCapacity) timings_.pop_back();
+			if (timings_.size() == kWindowCapacity)
+			{
+				timings_.pop_back();
+			}
 
 			timings_.insert(position, timing);
 		}
 
-		void TimingHistory::shift_timings(int16_t amount) noexcept
+		void TimingHistory::ShiftTimings(int16_t amount) noexcept
 		{
 			std::transform(timings_.begin(), timings_.end(), timings_.begin(),
 				[=](int timing) -> int { return timing + amount; });

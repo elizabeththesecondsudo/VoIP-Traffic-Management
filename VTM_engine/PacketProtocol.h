@@ -10,8 +10,8 @@ namespace VTM
     {
         enum class PacketProtocol
         {
-            RTP,
-            RTCP,
+            Rtp,
+            Rtcp,
             WebSocket
         };
 
@@ -21,9 +21,9 @@ namespace VTM
             std::string_view name;
         };
 
-        const ProtocolInfo& protocol_info(PacketProtocol type);
-        const ProtocolInfo& protocol_info(std::string_view name);
+        const ProtocolInfo& ProtocolInfoByType(PacketProtocol type);
+        const ProtocolInfo& ProtocolInfoByName(std::string_view name);
     }
 }
 
-#endif // !PACKET_PROTOCOL_H
+#endif // PACKET_PROTOCOL_H

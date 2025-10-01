@@ -13,10 +13,8 @@ namespace VTM
 		class RtcpPacketEditor
 		{
 		public:
-			static void update_sender_report(
-				std::vector<uint8_t>& rtcp_packet,
-				const PacketParser::RtcpCompoundPacket& rtcp_obj,
-				const Qos::TxStatistics& stats);
+			// === Public API ===
+			static void UpdateSenderReport(std::vector<uint8_t>& rtcp_packet, const PacketParser::RtcpCompoundPacket& rtcp_obj, const Qos::TxStatistics& stats);
 		};
 	}
 }

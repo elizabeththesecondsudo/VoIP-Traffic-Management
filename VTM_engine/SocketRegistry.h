@@ -3,27 +3,38 @@
 
 #include <memory>
 #include <boost/asio.hpp>
+#include <expected>
 #include "PacketProtocol.h"
 #include "RulesConfig.h"
-#include <expected>
+#include "SystemErrors.h"
 
-namespace VTM 
+namespace VTM
 {
-    namespace AudioRelay 
+    namespace AudioRelay
     {
-        class SocketRegistry 
+        class SocketRegistry
         {
         public:
+            // === Lifecycle ===
             SocketRegistry(boost::asio::io_context& io_context) noexcept;
             ~SocketRegistry() noexcept = default;
-            void build_from_rules();
-            std::shared_ptr<boost::asio::ip::udp::socket> socket(PacketProtocol protocol) const;
-            uint16_t bound_port(PacketProtocol protocol) const;
+
+        public:
+            // === Public API ===
+            void BuildFromRules();
+            std::shared_ptr<boost::asio::ip::udp::socket> Socket(PacketProtocol protocol) const;
+            uint16_t BoundPort(PacketProtocol protocol) const;
 
         private:
-            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, std::string> make_bound_socket(boost::asio::io_context& io_context, uint16_t port);
-            void bind_socket(PacketProtocol protocol, std::shared_ptr<boost::asio::ip::udp::socket>& socket, uint16_t& current_port);
+            // === Internal Helpers ===
+            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, SocketError> MakeBoundSocket(boost::asio::io_context& io_context, PacketProtocol protocol, uint16_t port);
+            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, SocketError> OpenSocket(boost::asio::io_context& io_context, PacketProtocol protocol);
+            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, SocketError> SetReuseOption(std::shared_ptr<boost::asio::ip::udp::socket> socket, PacketProtocol protocol);
+            std::expected<std::shared_ptr<boost::asio::ip::udp::socket>, SocketError> BindSocket(std::shared_ptr<boost::asio::ip::udp::socket> socket, PacketProtocol protocol, uint16_t port);
+            void BindSocketInstance(PacketProtocol protocol, std::shared_ptr<boost::asio::ip::udp::socket>& socket, uint16_t& current_port);
 
+        private:
+            // === Internal State ===
             boost::asio::io_context& io_context_;
             std::shared_ptr<boost::asio::ip::udp::socket> rtp_socket_;
             std::shared_ptr<boost::asio::ip::udp::socket> rtcp_socket_;
@@ -33,4 +44,4 @@ namespace VTM
     }
 }
 
-#endif // !SOCKET_REGISTRY_H
+#endif // SOCKET_REGISTRY_H

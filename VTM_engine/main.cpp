@@ -13,20 +13,20 @@ int main()
         boost::asio::io_context io_context;
 
         VTM::AudioRelay::SocketRegistry socket_registry(io_context);
-        socket_registry.build_from_rules();
+        socket_registry.BuildFromRules();
 
         VTM::AudioRelay::AudioListener listener(io_context, socket_registry);
         VTM::AudioRelay::AudioSender sender(socket_registry);
 
-        VTM::AudioTranscoding::Translator::set_sender(&sender);
+        VTM::AudioTranscoding::Translator::SetSender(&sender);
 
-        VTM::FrontendComm::FrontendBridge::instance();
+        VTM::FrontendComm::FrontendBridge::Instance();
 
-        auto& rules = VTM::Config::RulesManager::instance();
+        auto& rules = VTM::Config::RulesManager::Instance();
         rules.on_reload = [&]() 
         {
-            socket_registry.build_from_rules();
-            listener.rebuild_receivers();
+            socket_registry.BuildFromRules();
+            listener.RebuildReceivers();
         };
 
         io_context.run();

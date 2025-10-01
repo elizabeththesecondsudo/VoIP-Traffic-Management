@@ -1,181 +1,96 @@
 #include "RtcpPacket.h"
-#include "Logger.h"
+#include "Utils.h"
 
 namespace VTM
 {
 	namespace PacketParser
 	{
-		RtcpPacket::RtcpPacket(std::span<const uint8_t> packet) 
+		std::expected<RtcpPacket, RtcpParsingError> RtcpPacketParser::Parse(std::span<const uint8_t> buffer)
 		{
-			metadata_.length_bytes = packet.size();
-			parse_packet(packet);
+			RtcpPacket packet;
+
+			if (buffer.size() < RtcpPacket::kRtcpCommonHeaderSize)
+			{
+				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TooSmallForHeader));
+			}
+
+			packet.metadata_.length_bytes = buffer.size();
+			packet.header_ = RtcpPacket::RtcpHeader(buffer);
+
+			return ParsePadding(packet, buffer)
+				.and_then([&]() { return ParseType(packet, buffer); })
+				.transform([&]() { return packet; });
 		}
 
-		void RtcpPacket::parse_packet(std::span<const uint8_t> packet)
-		{
-			header_ = RtcpHeader(packet);
 
-			if (parse_padding(packet)) 
+		std::expected<void, RtcpParsingError> RtcpPacketParser::ParsePadding(RtcpPacket& result, std::span<const uint8_t> buffer)
+		{
+			if (!result.header_.padding) return {};
+
+			result.metadata_.padding_bytes = buffer.back();
+			if (result.metadata_.padding_bytes > buffer.size())
 			{
-				LOG_DEBUG("Padding check passed. Proceeding to parse RTCP type info.");
-				parse_rtcp_type_info(packet);
+				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPaddingValue));
 			}
-			else
+
+			if (!Utils::EnsureAvailable(buffer, result.metadata_.padding_bytes, RtcpPacket::kRtcpCommonHeaderSize))
 			{
-				LOG_ERROR("Invalid padding detected. Clearing packet.");
-				clear();
+				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPaddingValue));
 			}
+
+			return {};
 		}
 
-		bool RtcpPacket::parse_padding(std::span<const uint8_t> packet)
+		std::expected<void, RtcpParsingError> RtcpPacketParser::ParseType(RtcpPacket& result, std::span<const uint8_t> buffer)
 		{
-			if (!header_.padding) return true;
+			auto type_info = buffer.subspan(RtcpPacket::kRtcpCommonHeaderSize,
+				buffer.size() - RtcpPacket::kRtcpCommonHeaderSize - result.metadata_.padding_bytes);
 
-			metadata_.padding_bytes = packet.back();
-
-			if (metadata_.padding_bytes > packet.size()) 
+			switch (static_cast<RtcpPacket::RtcpType>(result.header_.packet_type))
 			{
-				LOG_ERROR(std::format("Padding byte value exceeds packet size. Padding: {}, Packet size: {}", metadata_.padding_bytes, packet.size()));
-				return false;
-			}
-
-			if (packet.size() - metadata_.padding_bytes < kRtcpCommonHeaderSize)
-			{
-				LOG_ERROR(std::format("Packet too small after removing padding. Remaining: {}, Required: {}", packet.size() - metadata_.padding_bytes, kRtcpCommonHeaderSize));
-				return false;
-			}
-
-			return true;
-		}
-
-		void RtcpPacket::parse_rtcp_type_info(std::span<const uint8_t> packet)
-		{
-			auto type_info = packet.subspan(kRtcpCommonHeaderSize, packet.size() - kRtcpCommonHeaderSize - metadata_.padding_bytes);
-			const auto packet_type = static_cast<RtcpType>(header_.packet_type);
-
-			switch (packet_type)
-			{
-			case RtcpType::SR:
-				LOG_DEBUG("Parsing Sender Report (SR)."); 
-				type_info_ = SenderReport(type_info, header_.count);
+			case RtcpPacket::RtcpType::Sr:
+				if (auto sr = RtcpSenderReportParser::Parse(type_info, result.header_.count); sr.has_value()) result.type_info_ = std::move(*sr);
+				else return std::unexpected(sr.error());
 				break;
-			case RtcpType::RR:
-				LOG_DEBUG("Parsing Reception Report (RR).");
-				type_info_ = ReceptionReport(type_info, header_.count);
+			case RtcpPacket::RtcpType::Rr:
+				if (auto rr = RtcpReceptionReportParser::Parse(type_info, result.header_.count); rr.has_value()) result.type_info_ = std::move(*rr);
+				else return std::unexpected(rr.error());
 				break;
-			case RtcpType::SDES:
-				LOG_DEBUG("Parsing Source Description (SDES).");
-				type_info_ = SourceDescription(type_info, header_.count);
+			case RtcpPacket::RtcpType::Sdes:
+				if (auto sdes = RtcpSdesParser::Parse(type_info, result.header_.count); sdes.has_value()) result.type_info_ = std::move(*sdes);
+				else return std::unexpected(sdes.error());
 				break;
-			case RtcpType::BYE:
-				LOG_DEBUG("Parsing BYE packet.");
-				type_info_ = Bye(type_info, header_.count);
+			case RtcpPacket::RtcpType::Bye:
+				if (auto bye = RtcpByeParser::Parse(type_info, result.header_.count); bye.has_value()) result.type_info_ = std::move(*bye);
+				else return std::unexpected(bye.error());
 				break;
-			case RtcpType::APP:
-				LOG_DEBUG("Parsing APP packet.");
-				type_info_ = App(type_info);
+			case RtcpPacket::RtcpType::App:
+				if (auto app = RtcpAppParser::Parse(type_info); app.has_value()) result.type_info_ = std::move(*app);
+				else return std::unexpected(app.error());
 				break;
-			default:
-				LOG_WARNING(std::format("Unknown RTCP packet type: {}", header_.packet_type));
-				type_info_ = std::monostate{};
-				break;
+			default: return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPacketType));
 			}
 
-			validate_type_parsing();
+			return {};
 		}
 
-		void RtcpPacket::validate_type_parsing()
+		std::ostream& operator<<(std::ostream& os, const RtcpPacket& packet)
 		{
-			is_rtcp_ = std::visit([](auto&& packet) -> bool
+			os << "RTCP Packet Information:" << std::endl;
+			os << "Version: " << static_cast<int>(packet.Header().version) << std::endl;
+			os << "Padding: " << static_cast<int>(packet.Header().padding) << std::endl;
+			os << "Count: " << static_cast<int>(packet.Header().count) << std::endl;
+			os << "Packet Type: " << static_cast<int>(packet.Header().packet_type) << std::endl;
+			os << "Length words: " << packet.Header().length << std::endl;
+
+			std::visit([&os](auto&& packet_type)
 			{
-				using P = std::decay_t<decltype(packet)>;
-				if constexpr (std::is_same_v<P, std::monostate>) return false;
-				else return packet.flag();
-			}, type_info_);
-
-			if (!is_rtcp_) 
-			{
-				LOG_ERROR("RTCP type validation failed. Packet is invalid.");
-				clear();
-			}
-			else LOG_DEBUG("RTCP packet successfully parsed and validated.");
-		}
-
-		void RtcpPacket::clear() noexcept
-		{
-			header_ = { };
-			type_info_ = std::monostate{};
-			metadata_ = { };
-			is_rtcp_ = false;
-		}
-
-		std::optional<SenderReport> RtcpPacket::sender_report() const noexcept
-		{
-			if (std::holds_alternative<SenderReport>(type_info_)) return std::get<SenderReport>(type_info_);
-			return std::nullopt;
-		}
-		std::optional<ReceptionReport> RtcpPacket::reception_report() const noexcept
-		{
-			if (std::holds_alternative<ReceptionReport>(type_info_)) return std::get<ReceptionReport>(type_info_);
-			return std::nullopt;
-		}
-		std::optional<SourceDescription> RtcpPacket::source_description() const noexcept
-		{
-			if (std::holds_alternative<SourceDescription>(type_info_)) return std::get<SourceDescription>(type_info_);
-			return std::nullopt;
-		}
-		std::optional<Bye> RtcpPacket::bye() const noexcept
-		{
-			if (std::holds_alternative<Bye>(type_info_)) return std::get<Bye>(type_info_);
-			return std::nullopt;
-		}
-		std::optional<App> RtcpPacket::app() const noexcept
-		{
-			if (std::holds_alternative<App>(type_info_)) return std::get<App>(type_info_);
-			return std::nullopt;
-		}
-
-		std::ostream& operator<<(std::ostream& os, const RtcpPacket& pkt)
-		{
-			if (pkt.is_rtcp_)
-			{
-				os << "RTCP Packet Information:" << std::endl;
-				os << "Version: " << static_cast<int>(pkt.version()) << std::endl;
-				os << "Padding: " << static_cast<int>(pkt.padding()) << std::endl;
-				os << "Count: " << static_cast<int>(pkt.count()) << std::endl;
-				os << "Packet Type: " << static_cast<int>(pkt.type()) << std::endl;
-				os << "Length: " << pkt.packet_length() << std::endl;
-
-				std::visit([&os](auto&& pkt_type) {
-					using T = std::decay_t<decltype(pkt_type)>;
-					if constexpr (std::is_same_v<T, SenderReport>)
-					{
-						os << "Sender Report: " << std::endl;
-						os << pkt_type;
-					}
-					else if constexpr (std::is_same_v<T, ReceptionReport>)
-					{
-						os << "Reception Report: " << std::endl;
-						os << pkt_type;
-					}
-					else if constexpr (std::is_same_v<T, SourceDescription>)
-					{
-						os << "Source Description: " << std::endl;
-						os << pkt_type;
-					}
-					else if constexpr (std::is_same_v<T, Bye>)
-					{
-						os << "Bye: " << std::endl;
-						os << pkt_type;
-					}
-					else if constexpr (std::is_same_v<T, App>)
-					{
-						os << "App: " << std::endl;
-						os << pkt_type;
-					}
-					}, pkt.type_info_);
-			}
-			else os << "Packet is RTCP packet";
+				using T = std::decay_t<decltype(packet_type)>;
+				if constexpr (!std::is_same_v<T, std::monostate>)
+				{
+					os << packet_type;
+				}
+			}, packet.type_info_);
 
 			return os;
 		}

@@ -10,15 +10,23 @@ namespace VTM
     {
         namespace
         {
-            constexpr size_t kSupportedProtocolCount = 3;
-            constexpr std::array<ProtocolInfo, kSupportedProtocolCount> kProtocolTable = { {
-                { PacketProtocol::RTP, "rtp" },
-                { PacketProtocol::RTCP, "rtcp" },
-                { PacketProtocol::WebSocket, "websocket" }
+            constexpr inline size_t kSupportedProtocolCount = 3;
+            constexpr inline std::array<ProtocolInfo, kSupportedProtocolCount> kProtocolTable = { {
+                { PacketProtocol::Rtp, "RTP" },
+                { PacketProtocol::Rtcp, "RTCP" },
+                { PacketProtocol::WebSocket, "WEBSOCKET" }
             } };
+
+            inline std::string normalize_codec_name(std::string_view name)
+            {
+                std::string uppercase_name(name);
+                std::transform(uppercase_name.begin(), uppercase_name.end(), uppercase_name.begin(), ::toupper);
+
+                return uppercase_name;
+            }
         }
 
-        const ProtocolInfo& protocol_info(PacketProtocol type)
+        const ProtocolInfo& ProtocolInfoByType(PacketProtocol type)
         {
             for (const auto& protocol : kProtocolTable)
             {
@@ -31,20 +39,19 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown protocol: {}", static_cast<int>(type)));
         }
 
-        const ProtocolInfo& protocol_info(std::string_view name)
+        const ProtocolInfo& ProtocolInfoByName(std::string_view name)
         {
-            std::string lowered(name);
-            std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+            std::string normalized = normalize_codec_name(name);
 
             for (const auto& protocol : kProtocolTable)
             {
-                if (lowered == protocol.name)
+                if (normalized == protocol.name)
                 {
                     return protocol;
                 }
             }
 
-            throw std::invalid_argument(std::format("Unknown protocol: {}", lowered));
+            throw std::invalid_argument(std::format("Unknown protocol: {}", normalized));
         }
     }
 }

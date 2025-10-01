@@ -1,7 +1,6 @@
-#include "AlawTranscoder.h"
 #include <algorithm>
 #include <mutex>
-#include "Codec.h"
+#include "AlawTranscoder.h"
 #include "G711Constants.h"
 
 namespace VTM
@@ -13,13 +12,13 @@ namespace VTM
 
         namespace
         {
-            static constexpr std::array<int16_t, 8> kSegmentThresholds =
+            constexpr inline std::array<int16_t, 8> kSegmentThresholds =
             { 0x1F, 0x3F, 0x7F, 0xFF, 0x1FF, 0x3FF, 0x7FF, 0xFFF };
         }
 
-        void AlawTranscoder::encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
+        void AlawTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
-            initialize_lookup_tables();
+            InitializeLookupTables();
             encoded_audio.resize(linear_pcm_audio.size());
 
             std::transform
@@ -33,9 +32,9 @@ namespace VTM
             );
         }
 
-        void AlawTranscoder::decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
+        void AlawTranscoder::Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
-            initialize_lookup_tables();
+            InitializeLookupTables();
             linear_pcm_audio.resize(encoded_audio.size());
 
             std::transform
@@ -48,17 +47,22 @@ namespace VTM
             );
         }
 
-        void AlawTranscoder::initialize_lookup_tables() noexcept
+        const CodecInfo& AlawTranscoder::Info() const noexcept
+        {
+            return CodecInfoByType(PayloadType::Alaw);
+        }
+
+        void AlawTranscoder::InitializeLookupTables() noexcept
         {
             static std::once_flag alaw_init_flag;
             std::call_once(alaw_init_flag, []()
                 {
-                    build_linear_to_alaw_lut();
-                    build_alaw_to_linear_lut();
+                    BuildLinearToAlawLut();
+                    BuildAlawToLinearLut();
                 });
         }
 
-        uint8_t AlawTranscoder::linear_to_alaw(int16_t pcm_value) noexcept
+        uint8_t AlawTranscoder::LinearToAlaw(int16_t pcm_value) noexcept
         {
             uint8_t alaw_value;
             int16_t sign_mask;
@@ -92,8 +96,14 @@ namespace VTM
                 alaw_value = static_cast<uint8_t>(segment_index << G711::kSegShift);
 
                 // Quantize sample within segment
-                if (segment_index < 2) alaw_value |= (pcm_value >> 1) & G711::kQuantMask;
-                else alaw_value |= (pcm_value >> segment_index) & G711::kQuantMask;
+                if (segment_index < 2)
+                {
+                    alaw_value |= (pcm_value >> 1) & G711::kQuantMask;
+                }
+                else
+                {
+                    alaw_value |= (pcm_value >> segment_index) & G711::kQuantMask;
+                }
 
                 // Apply sign bit and A-law pattern inversion
                 alaw_value ^= sign_mask;
@@ -102,7 +112,7 @@ namespace VTM
             return alaw_value;
         }
 
-        int16_t AlawTranscoder::alaw_to_linear(uint8_t alaw_value) noexcept
+        int16_t AlawTranscoder::AlawToLinear(uint8_t alaw_value) noexcept
         {
             // Undo bit toggle to restore true sign and magnitude pattern
             alaw_value ^= 0x55;
@@ -127,19 +137,19 @@ namespace VTM
             return pcm_value;
         }
 
-        void AlawTranscoder::build_linear_to_alaw_lut() noexcept
+        void AlawTranscoder::BuildLinearToAlawLut() noexcept
         {
             for (size_t i = 0; i < linear_to_alaw_lut_.size(); ++i)
             {
-                linear_to_alaw_lut_[i] = linear_to_alaw(static_cast<int16_t>(i));
+                linear_to_alaw_lut_[i] = LinearToAlaw(static_cast<int16_t>(i));
             }
         }
 
-        void AlawTranscoder::build_alaw_to_linear_lut() noexcept
+        void AlawTranscoder::BuildAlawToLinearLut() noexcept
         {
             for (size_t i = 0; i < alaw_to_linear_lut_.size(); ++i)
             {
-                alaw_to_linear_lut_[i] = static_cast<uint16_t>(alaw_to_linear(static_cast<uint8_t>(i)));
+                alaw_to_linear_lut_[i] = static_cast<uint16_t>(AlawToLinear(static_cast<uint8_t>(i)));
             }
         }
     }

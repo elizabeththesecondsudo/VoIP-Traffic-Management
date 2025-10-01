@@ -10,59 +10,72 @@
 
 namespace VTM
 {
-	namespace QoS
-	{
-		class Monitor
-		{
-		public:
-			struct QosMetrics
-			{
-				uint32_t jitter_ts = 0;
-				float jitter_ms = 0.0f;
-				float lost_rate = 0.0f;
-				float latency = 0.0f;
-			};
-			struct CommStats
-			{
-				uint64_t bytes_received = 0;
-				uint64_t packets_received = 0;
-				uint64_t sr_bytes_sent = 0;
-				uint64_t sr_packets_sent = 0;
-			};
+    namespace QoS
+    {
+        class Monitor
+        {
+        public:
+            // === Nested Types ===
+            struct QosMetrics
+            {
+                uint32_t jitter_ts = 0;
+                float jitter_ms = 0.0f;
+                float lost_rate = 0.0f;
+                float latency = 0.0f;
+            };
 
-			Monitor(boost::uuids::uuid id, const AudioRelay::Endpoints& endpoints);
-			~Monitor() noexcept = default;
-			void handle_sr_packets(const PacketParser::RtcpPacket& sr_packet);
-			void handle_rr_packets(const PacketParser::RtcpPacket& rr_packet);
-			void handle_sdes_packets(const PacketParser::RtcpPacket& sdes_packet);
-			void update_receive_stats(size_t payload_size);
-			void set_ssrc(uint32_t ssrc);
-			uint32_t jitter_ts() const noexcept { return source_metrics_.jitter_ts; }
-			float jitter_ms() const noexcept { return source_metrics_.jitter_ms; }
-			float lost_rate() const noexcept { return source_metrics_.lost_rate; }
-			float latency() const noexcept { return source_metrics_.latency; }
-			uint64_t bytes_received() const noexcept { return comm_stats_.bytes_received; }
-			uint64_t packets_received() const noexcept { return comm_stats_.packets_received; }
-			uint64_t sr_bytes_sent() const noexcept { return comm_stats_.sr_bytes_sent; }
-			uint64_t sr_packets_sent() const noexcept { return comm_stats_.sr_packets_sent; }
-			uint32_t ssrc() const noexcept { return ssrc_; }
-			std::string_view cname() const noexcept { return cname_; }
-			const boost::uuids::uuid& session_id() const noexcept { return belong_to_session_; }
-			const AudioRelay::Endpoints& endpoints() const noexcept { return endpoints_; }
+            struct CommStats
+            {
+                uint64_t bytes_received = 0;
+                uint64_t packets_received = 0;
+                uint64_t sr_bytes_sent = 0;
+                uint64_t sr_packets_sent = 0;
+            };
 
-		private:
-			static void now_ntp(uint32_t& out_secs, uint32_t& out_frac) noexcept; // Helper: get now in NTP seconds + fraction
-			void update_sr_send_stats(uint32_t packets_sent, uint32_t octets_sent);
-			void find_lost_rate(uint32_t total_sent);
+        public:
+            // === Lifecycle ===
+            Monitor(boost::uuids::uuid id, const AudioRelay::SessionEndpoints::Endpoints& endpoints);
+            ~Monitor() noexcept = default;
 
-			QosMetrics source_metrics_;
-			CommStats comm_stats_;
-			uint32_t ssrc_ = 0;
-			std::string cname_;
-			const boost::uuids::uuid belong_to_session_;
-			const AudioRelay::Endpoints& endpoints_;
-		};
-	}
+        public:
+            // === Public API ===
+            void HandleSenderReport(const PacketParser::RtcpSenderReport& sr_packet);
+            void HandleReceptionReport(const PacketParser::RtcpReceptionReport& rr_packet);
+            void HandleSourceDescription(const PacketParser::RtcpSourceDescription& sdes_packet);
+            void UpdateReceiveStats(size_t payload_size);
+            void SetSsrc(uint32_t ssrc);
+
+        public:
+            // === Accessors ===
+            uint32_t JitterTimestamp() const noexcept { return source_metrics_.jitter_ts; }
+            float JitterMs() const noexcept { return source_metrics_.jitter_ms; }
+            float LostRate() const noexcept { return source_metrics_.lost_rate; }
+            float Latency() const noexcept { return source_metrics_.latency; }
+            uint64_t BytesReceived() const noexcept { return comm_stats_.bytes_received; }
+            uint64_t PacketsReceived() const noexcept { return comm_stats_.packets_received; }
+            uint64_t SenderReportBytesSent() const noexcept { return comm_stats_.sr_bytes_sent; }
+            uint64_t SenderReportPacketsSent() const noexcept { return comm_stats_.sr_packets_sent; }
+            uint32_t Ssrc() const noexcept { return ssrc_; }
+            std::string_view Cname() const noexcept { return cname_; }
+            const boost::uuids::uuid& SessionId() const noexcept { return belong_to_session_; }
+            const AudioRelay::SessionEndpoints::Endpoints& Endpoints() const noexcept { return endpoints_; }
+
+        private:
+            // === Internal Helpers ===
+            static void NowNtp(uint32_t& out_secs, uint32_t& out_frac) noexcept;
+            void UpdateSenderReportStats(uint32_t packets_sent, uint32_t octets_sent);
+            void ComputeLostRate(uint32_t total_sent);
+
+        private:
+            // === Internal State ===
+            QosMetrics source_metrics_;
+            CommStats comm_stats_;
+            uint32_t ssrc_ = 0;
+            std::string cname_;
+            const boost::uuids::uuid belong_to_session_;
+            const AudioRelay::SessionEndpoints::Endpoints& endpoints_;
+        };
+    }
 }
 
-#endif // !MONITOR_H
+#endif // MONITOR_H

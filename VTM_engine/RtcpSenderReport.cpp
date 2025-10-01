@@ -1,71 +1,54 @@
 #include "RtcpSenderReport.h"
-#include "Logger.h"
 #include "Utils.h"
 
 namespace VTM
 {
 	namespace PacketParser
 	{
-		SenderReport::SenderReport(std::span<const uint8_t> type_info, uint32_t count) 
+		std::expected<RtcpSenderReport, RtcpParsingError> RtcpSenderReportParser::Parse(std::span<const uint8_t> type_info, uint32_t count)
 		{
-			parse_data(type_info, count);
-		}
-
-		void SenderReport::parse_data(std::span<const uint8_t> type_info, uint32_t count)
-		{
-			parse_sender_report_header(type_info, count);
-
-			auto blocks_info_view = type_info.subspan(kRtcpSrAddHeaderSize);
-			block_reports_ = make_block_reports(blocks_info_view, count);
-		}
-
-		void SenderReport::parse_sender_report_header(std::span<const uint8_t> type_info, uint32_t count)
-		{
+			RtcpSenderReport report;
 			size_t offset = 0;
-
-			if (type_info.size() < kRtcpSrAddHeaderSize)
+			
+			if (type_info.size() < RtcpSenderReport::kRtcpSrAddHeaderSize)
 			{
-				LOG_ERROR(std::format("Sender Report header too short. Expected at least {} bytes, got {}.", kRtcpSrAddHeaderSize, type_info.size()));
-				flag_ = false;
-				return;
+				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::SRHeaderTooShort));
 			}
 
-			LOG_DEBUG("Parsing Sender Report header.");
-			ssrc_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
-			ntp_seconds_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
-			ntp_fraction_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
-			rtp_timestamp_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
-			packets_sent_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
-			octets_sent_ = Utils::read_uint32(type_info, offset); offset += sizeof(uint32_t);
+			report.ssrc_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+			report.ntp_seconds_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+			report.ntp_fraction_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+			report.rtp_timestamp_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+			report.packets_sent_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+			report.octets_sent_ = Utils::ReadUint32(type_info, offset); offset += sizeof(uint32_t);
+
+			auto blocks_info_view = type_info.subspan(RtcpSenderReport::kRtcpSrAddHeaderSize);
+			auto result = RtcpBlockReportParser::Parse(blocks_info_view, count);
+			if (!result)
+			{
+				return std::unexpected(result.error());
+			}
+			report.block_reports_ = std::move(*result);
+
+			return report;
 		}
 
-		std::ostream& operator<<(std::ostream& os, const SenderReport& report)
+		std::ostream& operator<<(std::ostream& os, const RtcpSenderReport& report)
 		{
-			if (report.flag_)
-			{
-				os << "Sender Report:\n";
-				os << "  SSRC: " << report.ssrc_ << "\n";
-				os << "  NTP Timestamp (Seconds): " << report.ntp_seconds_ << "\n";
-				os << "  NTP Timestamp (Fraction): " << report.ntp_fraction_ << "\n";
-				os << "  RTP Timestamp: " << report.rtp_timestamp_ << "\n";
-				os << "  Packets Sent: " << report.packets_sent_ << "\n";
-				os << "  Octets Sent: " << report.octets_sent_ << "\n";
-				os << "  Block Reports (" << report.block_reports_.size() << "):\n";
+			os << "Sender Report:\n";
+			os << "  SSRC: " << report.ssrc_ << "\n";
+			os << "  NTP Timestamp (Seconds): " << report.ntp_seconds_ << "\n";
+			os << "  NTP Timestamp (Fraction): " << report.ntp_fraction_ << "\n";
+			os << "  RTP Timestamp: " << report.rtp_timestamp_ << "\n";
+			os << "  Packets Sent: " << report.packets_sent_ << "\n";
+			os << "  Octets Sent: " << report.octets_sent_ << "\n";
+			os << "  Block Reports (" << report.block_reports_.size() << "):\n";
 
-				for (size_t i = 0; i < report.block_reports_.size(); ++i)
-				{
-					const auto& br = report.block_reports_[i];
-					os << "    Block Report " << i + 1 << ":\n";
-					os << "  SSRC: " << br.ssrc << "\n";
-					os << "  Fraction Lost: " << static_cast<int>(br.fraction_lost) << "\n";
-					os << "  Total Lost: " << br.total_lost << "\n";
-					os << "  Last Sequence Number: " << br.last_seq << "\n";
-					os << "  Jitter: " << br.jitter << "\n";
-					os << "  Last SR Time: " << br.last_SR_time << "\n";
-					os << "  Delay Since Last SR: " << br.delay_since_SR << "\n";
-				}
+			for (size_t i = 0; i < report.block_reports_.size(); ++i)
+			{
+				const auto& br = report.block_reports_[i];
+				os << br;
 			}
-			else os << "Not sender report packet";
 
 			return os;
 		}

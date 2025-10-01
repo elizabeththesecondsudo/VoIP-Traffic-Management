@@ -12,27 +12,22 @@ namespace VTM
         {
             constexpr size_t kSupportedCodecsCount = 4;
             constexpr std::array<CodecInfo, kSupportedCodecsCount> kCodecTable = { {
-                { PayloadType::Ulaw,  "Ulaw",  64000, kSampleRate },
-                { PayloadType::Alaw,  "Alaw",  64000, kSampleRate },
-                { PayloadType::Speex, "Speex", 15000, kSampleRate },
-                { PayloadType::Opus,  "Opus",  16000, kSampleRate }
+                { PayloadType::Ulaw,  "ULAW",  64000, kSampleRate },
+                { PayloadType::Alaw,  "ALAW",  64000, kSampleRate },
+                { PayloadType::Speex, "SPEEX", 15000, kSampleRate },
+                { PayloadType::Opus,  "OPUS",  16000, kSampleRate }
             } };
 
-            inline std::string normalize_codec_name(std::string_view name)
+            inline std::string NormalizeCodecName(std::string_view name)
             {
-                std::string lowered(name);
-                std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+                std::string uppercase_name(name);
+                std::transform(uppercase_name.begin(), uppercase_name.end(), uppercase_name.begin(), ::toupper);
 
-                if (!lowered.empty())
-                {
-                    lowered[0] = static_cast<char>(::toupper(lowered[0]));
-                }
-
-                return lowered;
+                return uppercase_name;
             }
         }
 
-        const CodecInfo& codec_info(PayloadType pt)
+        const CodecInfo& CodecInfoByType(PayloadType pt)
         {
             for (const auto& info : kCodecTable)
             {
@@ -45,9 +40,9 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown payload type: {}", static_cast<int>(pt)));
         }
 
-        const CodecInfo& codec_info(std::string_view name)
+        const CodecInfo& CodecInfoByName(std::string_view name)
         {
-            std::string normalized = normalize_codec_name(name);
+            std::string normalized = NormalizeCodecName(name);
 
             for (const auto& info : kCodecTable)
             {
@@ -60,7 +55,7 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown codec: {}", name));
         }
 
-        bool is_supported_payload_type(uint8_t pt)
+        bool IsSupportedPayloadType(uint8_t pt)
         {
             for (const auto& info : kCodecTable)
             {
@@ -73,9 +68,9 @@ namespace VTM
             return false;
         }
 
-        bool is_supported_codec_name(std::string_view name)
+        bool IsSupportedCodecName(std::string_view name)
         {
-            std::string normalized = normalize_codec_name(name);
+            std::string normalized = NormalizeCodecName(name);
 
             for (const auto& info : kCodecTable)
             {

@@ -5,19 +5,19 @@ namespace VTM
 {
 	namespace PacketHandler
 	{
-        void RtpPacketEditor::replace_payload(std::vector<uint8_t>& packet, const PacketParser::RtpPacket& rtp, const std::vector<uint8_t>& new_payload)
+        void RtpPacketEditor::ReplacePayload(std::vector<uint8_t>& packet, const PacketParser::RtpPacket& rtp, const std::vector<uint8_t>& new_payload)
         {
-            auto start = packet.begin() + rtp.payload_offset();
-            auto end = packet.end() - rtp.number_of_padding_bytes();
+            auto start = packet.begin() + rtp.Metadata().payload_offset;
+            auto end = packet.end() - rtp.Metadata().padding_bytes;
 
             packet.erase(start, end);
 
-            packet.insert(packet.begin() + rtp.payload_offset(), new_payload.begin(), new_payload.end());
+            packet.insert(packet.begin() + rtp.Metadata().payload_offset, new_payload.begin(), new_payload.end());
 
             LOG_DEBUG(std::format("Replaced RTP payload with {} bytes", new_payload.size()));
         }
 
-        void RtpPacketEditor::update_payload_type(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept
+        void RtpPacketEditor::UpdatePayloadType(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept
         {
             if (packet.size() < 2)
             {

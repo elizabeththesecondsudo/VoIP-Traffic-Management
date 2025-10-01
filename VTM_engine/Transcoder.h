@@ -3,6 +3,7 @@
 
 #include <vector>
 #include <span>
+#include "Codec.h"
 
 namespace VTM
 {
@@ -11,11 +12,17 @@ namespace VTM
         class Transcoder
         {
         public:
+            // === Constructors / Destructors ===
+            Transcoder() noexcept = default;
             virtual ~Transcoder() noexcept = default;
-            virtual void encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) = 0;
-            virtual void decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) = 0;
+
+        public:
+            // === Core API ===
+            virtual void Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) = 0;
+            virtual void Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) = 0;
+            virtual const CodecInfo& Info() const noexcept = 0;
         };
     }
 }
 
-#endif // !TRANSCODER_H
+#endif // TRANSCODER_H

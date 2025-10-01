@@ -17,7 +17,8 @@ namespace VTM
         class CodecFactory
         {
         public:
-            static CodecVariant create(PayloadType pt);
+            // === Public API ===
+            static CodecVariant Create(PayloadType pt);
         };
     }
 }

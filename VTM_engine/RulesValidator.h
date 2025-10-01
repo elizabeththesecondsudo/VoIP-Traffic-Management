@@ -29,31 +29,43 @@ namespace VTM
         class RulesValidator
         {
         public:
+            // === Lifecycle ===
             RulesValidator(const PropertyTree& tree, bool strict_mode = false);
             ~RulesValidator() noexcept = default;
-            void validate_all();
-            const std::vector<std::string>& errors() const { return errors_; }
-            const NetworkingPorts& ports() const { return ports_; }
+
+        public:
+            // === Public API ===
+            void ValidateAll();
+            const std::vector<std::string>& Errors() const { return errors_; }
+            const NetworkingPorts& Ports() const { return ports_; }
 
         private:
-            void validate_logging();
-            void validate_networking();
-            void validate_sessions();
-            int get_required_int(const PropertyTree& section, const char* key, std::string_view section_name);
-            std::string get_required_str(const PropertyTree& section, const char* key, std::string_view section_name);
-            void validate_ip_field(const PropertyTree& section, const std::string& key, std::string_view section_name);
-            void validate_port_field(const PropertyTree& section, const std::string& key, std::string_view section_name);
-            void validate_positive_int(const PropertyTree& section, const std::string& key, std::string_view section_name);
-            void validate_codec(std::string_view section_name, const PropertyTree& section);
-            bool is_local_ipv4(std::string_view ip);
-            std::string_view port_name(uint16_t port) const;
-            void add_or_throw(const std::string& message);
+            // === Validation Sections ===
+            void ValidateLogging();
+            void ValidateNetworking();
+            void ValidateSessions();
 
         private:
+            // === Field Validators ===
+            int GetRequiredInt(const PropertyTree& section, const char* key, std::string_view section_name);
+            std::string GetRequiredString(const PropertyTree& section, const char* key, std::string_view section_name);
+            void ValidateIpField(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void ValidatePortField(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void ValidatePositiveInt(const PropertyTree& section, const std::string& key, std::string_view section_name);
+            void ValidateCodec(std::string_view section_name, const PropertyTree& section);
+
+        private:
+            // === Internal Helpers ===
+            bool IsLocalIpv4(std::string_view ip);
+            std::string_view PortName(uint16_t port) const;
+            void AddOrThrow(const std::string& message);
+
+        private:
+            // === Internal State ===
             const PropertyTree& tree_;
             NetworkingPorts ports_;
             std::vector<std::string> errors_;
-            bool strict_mode_;
+            bool strict_mode_ = false;
         };
     }
 }

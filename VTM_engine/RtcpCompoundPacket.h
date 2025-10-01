@@ -1,30 +1,50 @@
-#ifndef RTCP_H
-#define RTCP_H
+#ifndef RTCP_COMPOUND_PACKET_H
+#define RTCP_COMPOUND_PACKET_H
 
+#include <ostream>
 #include "RtcpPacket.h"
 
 namespace VTM
 {
-	namespace PacketParser
-	{
-		class RtcpCompoundPacket
-		{
-		public:
-			RtcpCompoundPacket(std::span<const uint8_t> packet);
-			~RtcpCompoundPacket() noexcept = default;
-			const std::vector<RtcpPacket>& compound_packet() const noexcept { return rtcp_compound_packet_; }
-			bool is_packet_compund_rtcp() const noexcept { return is_compound_rtcp_; }
-			friend std::ostream& operator<<(std::ostream&, const RtcpCompoundPacket&);
+    namespace PacketParser
+    {
+        class RtcpCompoundPacket
+        {
+        public:
+            // === Lifecycle ===
+            ~RtcpCompoundPacket() noexcept = default;
 
-		private:
-			void clear() noexcept;
-			bool check_packet_structure(std::span<const uint8_t> packet);
-			void parse_rtcp_compound(std::span<const uint8_t> packet);
+        public:
+            // === Accessors ===
+            const std::vector<RtcpPacket>& CompoundPacket() const noexcept { return rtcp_compound_packet_; }
 
-			std::vector<RtcpPacket> rtcp_compound_packet_;    // Collection of RTCP packets
-			bool is_compound_rtcp_;                     // Flag indicating whether the packet is RTCP
-		};
-	}
+        public:
+            // === Operators ===
+            friend std::ostream& operator<<(std::ostream& os, const RtcpCompoundPacket& packet);
+
+        public:
+            // === Friend Parser ===
+            friend class RtcpCompoundPacketParser;
+
+        private:
+            // === Internal State ===
+            RtcpCompoundPacket() noexcept = default;
+            std::vector<RtcpPacket> rtcp_compound_packet_;  // RTCP packets forming a compound unit
+        };
+
+        class RtcpCompoundPacketParser
+        {
+        public:
+            // === Public API ===
+            static std::expected<RtcpCompoundPacket, RtcpParsingError> Parse(std::span<const uint8_t> buffer);
+
+        private:
+            // === Internal Helpers ===
+            static std::expected<void, RtcpParsingError> ValidateFirstRtcpPacket(std::span<const uint8_t> buffer);
+            static std::expected<size_t, RtcpParsingError> ValidateCompoundStructure(std::span<const uint8_t> buffer);
+            static std::expected<void, RtcpParsingError> ParseCompoundPackets(RtcpCompoundPacket& packet, std::span<const uint8_t> buffer);
+        };
+    }
 }
 
-#endif // !RTCP_H
+#endif // RTCP_COMPOUND_PACKET_H

@@ -5,7 +5,7 @@ namespace VTM
 {
     namespace AudioTranscoding
     {
-        CodecVariant CodecFactory::create(PayloadType pt)
+        CodecVariant CodecFactory::Create(PayloadType pt)
         {
             switch (pt)
             {

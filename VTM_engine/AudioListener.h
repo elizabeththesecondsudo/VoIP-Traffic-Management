@@ -15,21 +15,28 @@ namespace VTM
         class AudioListener
         {
         public:
+            // === Lifecycle ===
             AudioListener(boost::asio::io_context& io_context, SocketRegistry& socket_registry);
             ~AudioListener() noexcept = default;
-            void rebuild_receivers();
+
+        public:
+            // === Public API ===
+            void RebuildReceivers();
 
         private:
-            boost::asio::awaitable<void> receive_loop(PacketProtocol protocol, std::vector<uint8_t>& recv_buffer);
+            // === Internal coroutine ===
+            boost::asio::awaitable<void> ReceiveLoop(PacketProtocol protocol, std::vector<uint8_t>& recv_buffer);
 
+        private:
+            // === Internal state ===
             boost::asio::io_context& io_context_;
             SocketRegistry& socket_registry_;
             SessionManager session_manager_;
-            size_t max_receive_size_;
+            size_t max_receive_size_ = 0;
             std::vector<uint8_t> rtp_recv_buffer_;
             std::vector<uint8_t> rtcp_recv_buffer_;
         };
     }
 }
 
-#endif // !AUDIO_LISTENER_H
+#endif // AUDIO_LISTENER_H

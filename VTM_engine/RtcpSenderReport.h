@@ -1,42 +1,59 @@
 #ifndef RTCP_SENDER_REPORT_H
 #define RTCP_SENDER_REPORT_H
 
-#include "RtcpTypeBase.h"
-#include <vector>
+#include "RtcpBlockReport.h"
 
 namespace VTM
 {
-	namespace PacketParser
-	{
-		class SenderReport :public RtcpTypeBase
-		{
-		public:
-			static constexpr uint8_t kRtcpSrAddHeaderSize = 24;
+    namespace PacketParser
+    {
+        class RtcpSenderReport
+        {
+        public:
+            // === Constants ===
+            static constexpr inline size_t kRtcpSrAddHeaderSize = 24;
 
-			SenderReport(std::span<const uint8_t> type_info, uint32_t count);
-			~SenderReport() noexcept = default;
-			uint32_t ssrc() const noexcept { return ssrc_; }
-			uint32_t NTP_seconds() const noexcept { return ntp_seconds_; }
-			uint32_t NTP_fraction() const noexcept { return ntp_fraction_; }
-			uint32_t RTP_timestamp() const noexcept { return rtp_timestamp_; }
-			uint32_t packets_sent() const noexcept { return packets_sent_; }
-			uint32_t octets_sent() const noexcept { return octets_sent_; }
-			const std::vector<BlockReport>& block_reports() const noexcept { return block_reports_; }
-			friend std::ostream& operator<<(std::ostream& os, const SenderReport& report);
+        public:
+            // === Lifecycle ===
+            ~RtcpSenderReport() noexcept = default;
 
-		private:
-			void parse_data(std::span<const uint8_t> type_info, uint32_t count);
-			void parse_sender_report_header(std::span<const uint8_t> type_info, uint32_t count);
+        public:
+            // === Accessors ===
+            uint32_t Ssrc() const noexcept { return ssrc_; }
+            uint32_t NtpSeconds() const noexcept { return ntp_seconds_; }
+            uint32_t NtpFraction() const noexcept { return ntp_fraction_; }
+            uint32_t RtpTimestamp() const noexcept { return rtp_timestamp_; }
+            uint32_t PacketsSent() const noexcept { return packets_sent_; }
+            uint32_t OctetsSent() const noexcept { return octets_sent_; }
+            const std::vector<RtcpBlockReport>& BlockReports() const noexcept { return block_reports_; }
 
-			uint32_t ssrc_ = 0;           // SSRC of the sender
-			uint32_t ntp_seconds_ = 0;        // NTP timestamp (seconds)
-			uint32_t ntp_fraction_ = 0;       // NTP timestamp (fraction)
-			uint32_t rtp_timestamp_ = 0;         // RTP timestamp
-			uint32_t packets_sent_ = 0;   // Total number of packets sent
-			uint32_t octets_sent_ = 0;    // Total number of octets sent
-			std::vector<BlockReport> block_reports_; // Block report data			
-		};
-	}
+        public:
+            // === Operators ===
+            friend std::ostream& operator<<(std::ostream& os, const RtcpSenderReport& report);
+
+        public:
+            // === Friend Parser ===
+            friend class RtcpSenderReportParser;
+
+        private:
+            // === Internal State ===
+            RtcpSenderReport() noexcept = default;
+            uint32_t ssrc_ = 0;
+            uint32_t ntp_seconds_ = 0;
+            uint32_t ntp_fraction_ = 0;
+            uint32_t rtp_timestamp_ = 0;
+            uint32_t packets_sent_ = 0;
+            uint32_t octets_sent_ = 0;
+            std::vector<RtcpBlockReport> block_reports_;
+        };
+
+        class RtcpSenderReportParser
+        {
+        public:
+            // === Public API ===
+            static std::expected<RtcpSenderReport, RtcpParsingError> Parse(std::span<const uint8_t> type_info, uint32_t count);
+        };
+    }
 }
 
-#endif // !RTCP_SENDER_REPORT_H
+#endif // RTCP_SENDER_REPORT_H

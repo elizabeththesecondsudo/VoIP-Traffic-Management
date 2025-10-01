@@ -1,6 +1,5 @@
 #include "DelayHistogram.h"
 #include <algorithm> 
-#include <iostream>
 
 namespace VTM
 {
@@ -24,35 +23,35 @@ namespace VTM
             return history_views_[i];
         }
 
-        TimingHistory* DelayHistogram::front() noexcept
+        TimingHistory* DelayHistogram::Front() noexcept
         {
             return history_views_[0];
         }
 
-        void DelayHistogram::rotate() noexcept
+        void DelayHistogram::Rotate() noexcept
         {
             // Move the last (oldest) view to the front
             std::rotate(history_views_.begin(), std::prev(history_views_.end()), history_views_.end());
             // Reset the new "front" history so it starts fresh
-            history_views_[0]->reset();
+            history_views_[0]->Reset();
         }
 
-        void DelayHistogram::reset() noexcept
+        void DelayHistogram::Reset() noexcept
         {
             for (size_t i = 0; i < kTimingHistoryCount; ++i)
             {
-                histories_storage_[i].reset();
+                histories_storage_[i].Reset();
                 history_views_[i] = &histories_storage_[i];
             }
         }
 
-        size_t DelayHistogram::total_timings() const noexcept
+        size_t DelayHistogram::TotalTimings() const noexcept
         {
             size_t sum = 0;
 
             for (const auto& history : histories_storage_)
             {
-                sum += history.total_timings_observed();
+                sum += history.TotalTimingsObserved();
             }
 
             return sum;

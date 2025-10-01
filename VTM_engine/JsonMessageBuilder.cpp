@@ -5,6 +5,7 @@
 #include "Logger.h"
 #include "Typedefs.h"
 
+
 namespace VTM
 {
     namespace FrontendComm
@@ -13,7 +14,7 @@ namespace VTM
 		{
 			namespace
 			{
-				std::stringstream time()
+				std::stringstream Time()
 				{
 					auto now = std::chrono::system_clock::now();
 					auto t = std::chrono::system_clock::to_time_t(now);
@@ -24,13 +25,13 @@ namespace VTM
 				}
 			}
 
-			boost::json::object session_init(const SourceConfigPair& session_config, boost::uuids::uuid session_id)
+			boost::json::object SessionInit(const SourceConfigPair& session_config, boost::uuids::uuid session_id)
 			{
 				boost::json::object msg;
 				msg["type"] = "session_init";
 				msg["session_id"] = to_string(session_id);
 
-				std::stringstream ss = time();
+				auto ss = Time();
 				msg["start_time"] = ss.str();
 
 				const auto& cfgA = session_config.first;
@@ -56,20 +57,20 @@ namespace VTM
 				return msg;
 			}
 
-			boost::json::object JsonMessageBuilder::session_end(boost::uuids::uuid session_id)
+			boost::json::object JsonMessageBuilder::SessionEnd(boost::uuids::uuid session_id)
 			{
 				boost::json::object msg;
 
 				msg["type"] = "session_end";
 				msg["session_id"] = to_string(session_id);
 
-				std::stringstream ss = time();
+				auto ss = Time();
 				msg["end_time"] = ss.str();
 
 				return msg;
 			}
 
-			boost::json::object JsonMessageBuilder::talking(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
+			boost::json::object JsonMessageBuilder::Talking(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
 			{
 				boost::json::object msg;
 
@@ -80,7 +81,7 @@ namespace VTM
 				return msg;
 			}
 
-			boost::json::object JsonMessageBuilder::disconnected(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
+			boost::json::object JsonMessageBuilder::Disconnected(const udp::endpoint& endpoint, boost::uuids::uuid session_id)
 			{
 				boost::json::object msg;
 
@@ -91,7 +92,7 @@ namespace VTM
 				return msg;
 			}
 
-			boost::json::object JsonMessageBuilder::qos_update(const udp::endpoint& endpoint, boost::uuids::uuid session_id,
+			boost::json::object JsonMessageBuilder::QosUpdate(const udp::endpoint& endpoint, boost::uuids::uuid session_id,
 				float packet_loss, float jitter)
 			{
 				boost::json::object msg;
@@ -105,14 +106,21 @@ namespace VTM
 				return msg;
 			}
 
-			std::expected<boost::json::object, std::string> parse_json_object(const std::string& text)
+			std::expected<boost::json::object, FrontendError> ParseJsonObject(const std::string& text)
 			{
-				boost::system::error_code error;
-				auto value = boost::json::parse(text, error);
+				boost::system::error_code ec;
+				auto value = boost::json::parse(text, ec);
 
-				if (error) return std::unexpected(std::format("Parse error: {}", error.message()));
+				if (ec)
+				{
+					return std::unexpected(FrontendError(ec, FrontendErrorCode::Read));
+				}
 
-				if (!value.is_object()) return std::unexpected("JSON is not an object");
+				if (!value.is_object())
+				{
+					ec = make_error_code(boost::system::errc::invalid_argument);
+					return std::unexpected(FrontendError(ec, FrontendErrorCode::Read));
+				}
 
 				return value.as_object();
 			}
