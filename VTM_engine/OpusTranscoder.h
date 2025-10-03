@@ -2,6 +2,7 @@
 #define OPUS_TRANSCODER_H
 
 #include <opus.h>
+#include <memory>
 #include "Transcoder.h"
 
 namespace VTM
@@ -16,19 +17,16 @@ namespace VTM
             static constexpr inline int kFrameSize = 160; // 20ms 8kHz per channel
 
         public:
-            // === Constructors / Destructors ===
+            // === Lifecycle ===
             OpusTranscoder();
-            ~OpusTranscoder() noexcept override final;
+            ~OpusTranscoder() noexcept override = default;
 
         public:
-            // === Deleted Copy Operations ===
+            // === Copy and Move operations ===
             OpusTranscoder(const OpusTranscoder&) = delete;
             OpusTranscoder& operator=(const OpusTranscoder&) = delete;
-
-        public:
-            // === Move Operations ===
-            OpusTranscoder(OpusTranscoder&& other) noexcept;
-            OpusTranscoder& operator=(OpusTranscoder&& other) noexcept;
+            OpusTranscoder(OpusTranscoder&&) noexcept = default;
+            OpusTranscoder& operator=(OpusTranscoder&&) noexcept = default;
 
         public:
             // === Core API ===
@@ -38,13 +36,17 @@ namespace VTM
 
         private:
             // === Internal Helpers ===
-            void Initialize();
-            void Cleanup() noexcept;
+            void SetEncoderParameters();
+
+        private:
+            // === Custom deleters ===
+            static void DestroyOpusEncoder(OpusEncoder* ptr) noexcept;
+            static void DestroyOpusDecoder(OpusDecoder* ptr) noexcept;
 
         private:
             // === Internal State ===
-            OpusEncoder* encoder_state_ = nullptr;
-            OpusDecoder* decoder_state_ = nullptr;
+            std::unique_ptr<OpusEncoder, decltype(&DestroyOpusEncoder)> encoder_state_{ nullptr, &DestroyOpusEncoder };
+            std::unique_ptr<OpusDecoder, decltype(&DestroyOpusDecoder)> decoder_state_{ nullptr, &DestroyOpusDecoder };
         };
     }
 }

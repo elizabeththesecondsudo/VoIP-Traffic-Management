@@ -9,13 +9,13 @@ namespace VTM
         {
             switch (pt)
             {
-            case PayloadType::Ulaw: return UlawTranscoder{};
-            case PayloadType::Alaw: return AlawTranscoder{};
-            case PayloadType::Speex: return SpeexTranscoder{};
-            case PayloadType::Opus: return OpusTranscoder{};
+            case PayloadType::Ulaw: return CodecVariant{ std::in_place_type<UlawTranscoder> };
+            case PayloadType::Alaw: return CodecVariant{ std::in_place_type<AlawTranscoder> };
+            case PayloadType::Speex: return CodecVariant{ std::in_place_type<SpeexTranscoder> };
+            case PayloadType::Opus: return CodecVariant{ std::in_place_type<OpusTranscoder> };
             default:
                 LOG_WARNING("CodecFactory: unsupported codec, returning monostate");
-                return std::monostate{};
+                return CodecVariant{ std::in_place_type<std::monostate> };
             }
         }
     }

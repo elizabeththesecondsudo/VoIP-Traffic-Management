@@ -15,13 +15,17 @@ namespace VTM
 
 		int16_t DelayEstimator::ComputeOptimalDelay() noexcept
 		{
-            /* Number of packet timings we have received (including those we didn't keep) */
+            // Total number of packet timing measurements available.
+            // (Each timing = difference between arrival and expected playout time)
             const size_t total_count = delay_histogram_.TotalTimings();
             if (total_count == 0) return 0;
 
-            const float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count; //Compute cost for one lost packet
+            // Compute the base cost for one late packet.
+            // This balances the tradeoff between latency and packet loss sensitivity.
+            const float penalty_factor = static_cast<float>(latency_cost_factor_ * late_packet_window_duration_) / total_count; 
+            // Array storing read positions for each subwindow (rotating histogram slots)
             std::array<size_t, kTimingHistoryCount> positions = { 0 };
-            int best_delay = 0;
+            int best_delay = 0; 
             int worst_delay = 0;
             int best_cost = std::numeric_limits<int>::max();
             int16_t optimal_delay = 0;
@@ -30,18 +34,22 @@ namespace VTM
 
             for (size_t round = 0; round < kTopDelay; ++round)
             {
+                // Select the most recent (latest) timing sample from all histograms
                 auto [latest, best_history] = SelectLatestFromHistories(positions);
 
                 if (best_history < 0) break;
 
-                if (round == 0) worst_delay = latest;
+                if (round == 0) worst_delay = latest; // save first (largest) timing as reference
 
-                best_delay = latest;
+                best_delay = latest; // keep track of most recent candidate
 
                 latest = Utils::RoundDown(latest, delay_step_ts_);
+                // Advance read pointer for that histogram (move to next sample)
                 ++positions[best_history];
- 
+                
+                // Evaluate cost for current candidate delay
                 const int cost = ComputeCost(latest, penalty_factor, late_packet_count);
+                // Keep the candidate with minimal cost
                 if (cost < best_cost)
                 {
                     best_cost = cost;
@@ -50,6 +58,7 @@ namespace VTM
                 /* For the next timing we will consider, there will be one more late packet to count */
                 ++late_packet_count;
 
+                // Apply hysteresis penalty if delay transitions occur
                 std::tie(penalty_applied, late_packet_count) = ApplyPenaltyHysteresis(latest, penalty_applied, late_packet_count);
             }
 

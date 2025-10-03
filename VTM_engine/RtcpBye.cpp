@@ -10,16 +10,18 @@ namespace VTM
 			RtcpBye bye;
 			size_t offset = 0;
 
-			if (type_info.size() != static_cast<size_t>((count * sizeof(uint32_t))))
+			if (type_info.size() != static_cast<size_t>((count * sizeof(uint32_t))) ||
+				static_cast<size_t>(count) > RtcpBye::kMaxSsrcCount)
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidByePacketSize));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidByePacketSize));
 			}
 
-			bye.ssrcs_.reserve(static_cast<size_t>(count));
-			for (uint32_t i = 0; i < count; i++)
+			bye.ssrc_count_ = count;
+
+			for (size_t i = 0; i < count; ++i)
 			{
-				uint32_t ssrc = Utils::ReadUint32(type_info, offset);
-				bye.ssrcs_.push_back(ssrc);
+				const uint32_t ssrc = Utils::ReadUint32(type_info, offset);
+				bye.ssrcs_[i] = ssrc;
 				offset += sizeof(uint32_t);
 			}
 

@@ -28,7 +28,7 @@ namespace VTM
             // === Accessors ===
             uint32_t Ssrc() const noexcept { return ssrc_; }
             std::string AppName() const { return std::string(app_name_.begin(), app_name_.end()); }
-            const std::vector<uint8_t>& AppData() const noexcept { return app_data_; }
+            std::span<const uint8_t> AppData() const noexcept { return app_data_; }
 
         public:
             // === Operators ===
@@ -46,7 +46,7 @@ namespace VTM
             // === Internal State ===
             uint32_t ssrc_ = 0; // SSRC of the source
             std::array<uint8_t, kRtcpAppNameSize> app_name_ = { 0 }; // 4-character application name (e.g., "TEST")
-            std::vector<uint8_t> app_data_; // Application-specific data
+            std::span<const uint8_t> app_data_; // Application-specific data
         };
 
         class RtcpAppParser

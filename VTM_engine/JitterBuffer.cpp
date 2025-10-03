@@ -48,30 +48,39 @@ namespace VTM
             constexpr size_t kMaxBufferSize = 200;
 
             Packet packet(data, std::move(rtp_obj));
-            /* Check if packet is late */
+
+            // Determine whether this packet is "late" relative to the next scheduled retrieval deadline.
             const bool late = (!is_reset_ && RtpUtilities::IsTimestampOlder(packet.timestamp, next_retrieval_deadline_));
 
+            // If buffer is active, remove outdated packets.
             if (!is_reset_)
             {
                 CleanOldPackets();
             }
 
-            if (!is_reset_ && late) //Late packets - immediate penalty on arrival
+            /*
+            * Handle late arrival: immediately record timing penalty
+            * in the delay estimator histogram so that the cost function
+            * will consider increasing buffer delay next tick.
+            */
+            if (!is_reset_ && late) 
             {
-                /*As soon as we discover the packet is late we want the histogram to see that right away,
-                so the cost‐function can boost the buffer size before the next playout tick.*/
                 LOG_DEBUG(std::format("JitterBuffer::push(): Packet is late. ts={}", packet.timestamp));
                 delay_estimator_.RecordPacketTiming(static_cast<int>(packet.timestamp) -
                     static_cast<int>(next_retrieval_deadline_) - arrival_tolerance_ts_);
             }
 
+            // Reset the jitter buffer to clear unstable state
             if (consecutive_lost_packets_count_ > kLostPacketsThreshold)
             {
                 status = StatusCode::Reset;
                 Reset();
             }
 
-            /* Only insert the packet if it's not too late */
+            /*
+            * Decide whether to accept this packet into the buffer.
+            * Reject packets that are too late.
+            */
             if (is_reset_ || RtpUtilities::IsTimestampNewerOrEqual(packet.timestamp +
                 packet.duration + delay_estimator_.DelayStepTs(), next_playout_timestamp_))
             {
@@ -81,6 +90,7 @@ namespace VTM
                     return;
                 }
 
+                // Enforce max buffer size
                 if (buffer_.size() >= kMaxBufferSize) 
                 {
                     auto remove_packet = FindOldestTimestamp();
@@ -91,24 +101,31 @@ namespace VTM
                     }
                 }
                 
-                packet.arrival = (is_reset_ || late) ? 0 : next_retrieval_deadline_; //if late mark that we already charged this one
+                /*
+                * Mark arrival time for delay analysis.
+                * If late -> mark as “already penalized” (arrival=0)
+                */
+                packet.arrival = (is_reset_ || late) ? 0 : next_retrieval_deadline_; 
                 status = StatusCode::Ok;
                 buffer_.push_back(std::move(packet));
             }
             else
             {
+                // Packet timestamp too early -> reject
                 status = StatusCode::Rejected;
             }
         }
 
         std::optional<JitterBuffer::Packet> JitterBuffer::Pop(uint32_t desired_duration, Status& status)
         {
+            // If buffer empty -> nothing to play
             if (buffer_.empty())
             {
                 status = StatusCode::Empty;
                 return std::nullopt;
             }
 
+            // If buffer was reset -> re-sync playout to oldest timestamp
             if (is_reset_)
             {
                 SyncPlayoutTimestampToOldest();
@@ -117,6 +134,7 @@ namespace VTM
 
             last_returned_timestamp_ = next_playout_timestamp_;
 
+            // If interpolation pending -> generate synthetic frame
             if (interpolation_duration_ > 0) 
             {
                 status = StatusCode::Concealed;
@@ -125,8 +143,10 @@ namespace VTM
                 return packet;
             }
 
+            // Try to find the best candidate packet matching playout window
             auto remove_packet = FindBestPacket(desired_duration);
 
+            //If found -> consume and return
             if (remove_packet != buffer_.end()) 
             {
                 status = StatusCode::Ok;
@@ -135,6 +155,7 @@ namespace VTM
                 return packet;
             }
 
+            // If no suitable packet -> conceal the missing frame
             status = StatusCode::Concealed;
             Packet packet;
             ConcealPacketLoss(packet, desired_duration);
@@ -233,6 +254,7 @@ namespace VTM
 
         void JitterBuffer::CleanOldPackets()
         {
+            // Remove packets that ended before current playout
             buffer_.erase(std::remove_if(buffer_.begin(), buffer_.end(),
                 [&](const Packet& item)
                 {
@@ -302,9 +324,13 @@ namespace VTM
             return FindBestPartialFit(desired_duration);
         }
 
-        /* Search the buffer for a packet with the right timestamp and spanning the whole current chunk */
         JitterBufferIterator JitterBuffer::FindExactMatch(uint32_t desired_duration)
         {
+            /*
+            * Finds a packet whose timestamp exactly matches the
+            * expected playout timestamp, and whose duration fully
+            * covers the requested frame duration.
+            */
             return std::find_if(buffer_.begin(), buffer_.end(), [&](const Packet& candidate)
                 {
                     return candidate.timestamp == next_playout_timestamp_ &&
@@ -313,9 +339,12 @@ namespace VTM
                 });
         }
 
-        /* If no match, try for an "older" packet that still spans (fully) the current chunk */
         JitterBufferIterator JitterBuffer::FindOverlapMatch(uint32_t desired_duration)
         {
+            /*
+            * Finds an older packet that *starts before* current playout
+            * but still *covers* the full desired duration.
+            */
             return std::find_if(buffer_.begin(), buffer_.end(), [&](const Packet& candidate)
                 {
                     return RtpUtilities::IsTimestampOlderOrEqual(candidate.timestamp, next_playout_timestamp_) &&
@@ -324,9 +353,12 @@ namespace VTM
                 });
         }
 
-        /* If still no match, try for an "older" packet that spans part of the current chunk */
         JitterBufferIterator JitterBuffer::FindFuzzyMatch(uint32_t desired_duration)
         {
+            /*
+            * Finds an older packet that only *partially overlaps*
+            * with the desired playout region.
+            */
             return std::find_if(buffer_.begin(), buffer_.end(), [&](const Packet& candidate)
                 {
                     return RtpUtilities::IsTimestampOlderOrEqual(candidate.timestamp, next_playout_timestamp_) &&
@@ -334,9 +366,13 @@ namespace VTM
                 });
         }
 
-        /* If still no match, try for earliest packet possible */
         JitterBufferIterator JitterBuffer::FindBestPartialFit(uint32_t desired_duration)
         {
+            /*
+            * As a last resort, pick the earliest packet that starts
+            * within the current playout interval — even if it doesn’t
+            * fully span it. This ensures some continuity instead of silence.
+            */
             bool found = false;
             uint32_t best_timestamp = 0;
             uint32_t best_duration = 0;
@@ -344,11 +380,11 @@ namespace VTM
 
             for (auto candidate = buffer_.begin(); candidate != buffer_.end(); ++candidate)
             {
-                /* check if packet starts within current chunk */
+                // Packet starts within current playout window
                 if (RtpUtilities::IsTimestampOlder(candidate->timestamp, next_playout_timestamp_ + desired_duration) &&
                     RtpUtilities::IsTimestampOlderOrEqual(candidate->timestamp, next_playout_timestamp_))
                 {
-
+                    // Choose earliest timestamp or shortest duration
                     if (!found || RtpUtilities::IsTimestampOlder(candidate->timestamp, best_timestamp) ||
                         (candidate->timestamp == best_timestamp && RtpUtilities::IsTimestampOlderOrEqual(candidate->duration, best_duration)))
                     {
@@ -389,21 +425,31 @@ namespace VTM
         void JitterBuffer::ConcealPacketLoss(Packet& packet, uint32_t desired_duration)
         {
             consecutive_lost_packets_count_++;
-            /* Should we force an increase in the buffer or just do normal interpolation? */
+
+            /*
+            * Ask if buffer delay should change.
+            * Negative optimal delay -> buffer currently *too short* needs insertion to prevent future underflows
+            */
             const int16_t optimal_delay = delay_estimator_.ComputeOptimalDelay();
             const bool insertion = (optimal_delay < 0);
             uint32_t conceal_duration;
 
-            if (insertion) /* Need to increase buffering */
+            /*
+            * Two concealment modes:
+            *    a. Insertion (increase buffering)
+            *    b. Normal packet loss (generate replacement frame)
+            */
+            if (insertion)  // Insertion
             {
                 conceal_duration = -optimal_delay;
-                /* Shift histogram to compensate */
+                // Shift the timing histogram to compensate for increased buffer
                 delay_estimator_.AdjustAllTimings(conceal_duration);
-                /* Don't move the m_nextPlayoutTimestamp forward */
+                // Note: playout timestamp is *not* advanced here, because we are effectively "stretching" the buffer.
             }
             else /* Normal packet loss */
             {
                 conceal_duration = Utils::RoundDown(desired_duration, conceal_unit_duration_);
+                // Move playout pointer forward by one frame
                 next_playout_timestamp_ += conceal_duration;
             }
 

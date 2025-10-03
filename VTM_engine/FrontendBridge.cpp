@@ -47,7 +47,7 @@ namespace VTM
             if (!websocket_stream_ || !websocket_stream_->is_open())
             {
                 boost::system::error_code ec = make_error_code(boost::system::errc::not_connected);
-                FrontendError error(ec, FrontendErrorCode::Write);
+                FrontendError error(ec, FrontendError::ErrorCode::Write);
                 LOG_ERROR(error.What());
                 return;
             }
@@ -71,7 +71,7 @@ namespace VTM
 
                 if (ec)
                 {
-                    FrontendError error(ec, FrontendErrorCode::Accept);
+                    FrontendError error(ec, FrontendError::ErrorCode::Accept);
                     LOG_ERROR(error.What());
                     continue;
                 }
@@ -90,7 +90,7 @@ namespace VTM
 
             if (ec)
             {
-                FrontendError error(ec, FrontendErrorCode::Handshake);
+                FrontendError error(ec, FrontendError::ErrorCode::Handshake);
                 LOG_ERROR(error.What());
                 co_return;
             }
@@ -111,7 +111,7 @@ namespace VTM
 
                 if (ec)
                 {
-                    FrontendError error(ec, FrontendErrorCode::Read);
+                    FrontendError error(ec, FrontendError::ErrorCode::Read);
                     LOG_ERROR(error.What());
                     co_return;
                 }
@@ -130,7 +130,7 @@ namespace VTM
                 if (!obj.contains("type"))
                 {
                     auto ec = make_error_code(boost::system::errc::invalid_argument);
-                    FrontendError error(ec, FrontendErrorCode::Read);
+                    FrontendError error(ec, FrontendError::ErrorCode::Read);
                     LOG_ERROR(std::format("{} | raw: {}", error.What(), text));
                     continue;
                 }
@@ -171,7 +171,7 @@ namespace VTM
 
                 if (ec)
                 {
-                    FrontendError error(ec, FrontendErrorCode::Write);
+                    FrontendError error(ec, FrontendError::ErrorCode::Write);
                     LOG_ERROR(error.What());
                     co_return;
                 }

@@ -28,7 +28,7 @@ namespace VTM
 
 		void AudioSource::HandleRtpPacket(std::shared_ptr<std::vector<uint8_t>> buffer, std::unique_ptr<PacketParser::RtpPacket> rtp_obj)
 		{
-			if (stream_monitor_.PacketsReceived() == 0)
+			if (stream_monitor_.CommunicationStats().packets_received == 0)
 			{
 				InitializeRtpTracking(*rtp_obj);
 			}

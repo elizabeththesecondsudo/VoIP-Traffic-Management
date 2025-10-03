@@ -29,83 +29,86 @@ namespace VTM
 		boost::system::error_code ec_;
 	};
 
-	enum class RtpParsingErrorCode
-	{
-		TooShort,
-		InvalidVersion,
-		InvalidPayloadType,
-		InvalidCSRCList,
-		InvalidExtensionHeader,
-		InvalidPadding,
-		InvalidPayload
-	};
-
 	class RtpParsingError final : public BaseError
 	{
 	public:
-		RtpParsingError(RtpParsingErrorCode ec) noexcept : ec_(ec) {}
+		enum class ErrorCode
+		{
+			TooShort,
+			InvalidVersion,
+			InvalidPayloadType,
+			InvalidCSRCList,
+			InvalidExtensionHeader,
+			InvalidPadding,
+			InvalidPayload
+		};
+
+	public:
+		RtpParsingError(ErrorCode ec) noexcept : ec_(ec) {}
 		~RtpParsingError() noexcept override = default;
 		std::string What() const override;
 
 	private:
-		RtpParsingErrorCode ec_;
-	};
-
-	enum class RtcpParsingErrorCode
-	{
-		TooSmallForHeader,
-		FirstPacketHasPadding,
-		FirstPacketNotSrOrRr,
-		InvalidVersion,
-		InvalidPacketType,
-		InvalidPaddingValue,
-		PacketTooLong,
-		TrailingDataAfterLastPacket,
-		InvalidBlockReportSpan,
-		SRHeaderTooShort,
-		SdesHeaderTooShort,
-		InvalidSdesItemType,
-		MissingSdesItemTypeByte,
-		MissingSdesItemLengthByte,
-		SdesItemTooLong,
-		InvalidSdesBlockPadding,
-		RRHeaderTooShort,
-		InvalidByePacketSize,
-		AppHeaderTooShort,
-		MissingAppName,
-		AppDataNotAligned
+		ErrorCode ec_;
 	};
 
 	class RtcpParsingError final : public BaseError
 	{
 	public:
-		RtcpParsingError(RtcpParsingErrorCode ec) noexcept : ec_(ec) {}
+		enum class ErrorCode
+		{
+			TooSmallForHeader,
+			FirstPacketHasPadding,
+			FirstPacketNotSrOrRr,
+			InvalidVersion,
+			InvalidPacketType,
+			InvalidPaddingValue,
+			PacketTooLong,
+			TrailingDataAfterLastPacket,
+			InvalidBlockReportSpan,
+			SrHeaderTooShort,
+			SdesHeaderTooShort,
+			InvalidSdesItemType,
+			MissingSdesItemTypeByte,
+			MissingSdesItemLengthByte,
+			SdesItemTooLong,
+			InvalidSdesBlockPadding,
+			RrHeaderTooShort,
+			InvalidByePacketSize,
+			AppHeaderTooShort,
+			MissingAppName,
+			AppDataNotAligned
+		};
+
+	public:
+		RtcpParsingError(ErrorCode ec) noexcept : ec_(ec) {}
 		~RtcpParsingError() noexcept override = default;
 		std::string What() const override;
 
 	private:
-		RtcpParsingErrorCode ec_;
-	};
-
-	enum class FrontendErrorCode
-	{
-		Accept,
-		Handshake,
-		Read,
-		Write
+		ErrorCode ec_;
 	};
 
 	class FrontendError final : public BaseError
 	{
 	public:
-		FrontendError(const boost::system::error_code& ec, FrontendErrorCode context) noexcept
+		enum class ErrorCode
+		{
+			Accept,
+			Handshake,
+			Read,
+			Write
+		};
+
+	public:
+		FrontendError(const boost::system::error_code& ec, ErrorCode context) noexcept
 			: ec_(ec), context_(context) { }
 		~FrontendError() noexcept override = default;
 		std::string What() const override;
 
 	private:
 		boost::system::error_code ec_;
-		FrontendErrorCode context_;
+		ErrorCode context_;
 	};
 }
 

@@ -8,42 +8,42 @@ namespace VTM
 	{
 		SpeexTranscoder::SpeexTranscoder()
 		{
-			Initialize();
-		}
+			auto* encoder = speex_encoder_init(&speex_nb_mode);
+			if (!encoder)
+			{
+				LOG_FATAL("Failed to initialize Speex encoder");
+				throw std::bad_alloc();
+			}
 
-		SpeexTranscoder::~SpeexTranscoder() noexcept
-		{
-			Cleanup();
+			auto* decoder = speex_decoder_init(&speex_nb_mode);
+			if (!decoder)
+			{
+				LOG_FATAL("Failed to initialize Speex decoder");
+				speex_encoder_destroy(encoder);
+				throw std::bad_alloc();
+			}
+
+			encoder_state_.reset(encoder);
+			decoder_state_.reset(decoder);
 		}
 
 		SpeexTranscoder::SpeexTranscoder(SpeexTranscoder&& other) noexcept
-			: encoder_state_(other.encoder_state_),
-			decoder_state_(other.decoder_state_),
-			encoder_bits_(other.encoder_bits_),
-			decoder_bits_(other.decoder_bits_)
+			:encoder_state_(std::move(other.encoder_state_)), decoder_state_(std::move(other.decoder_state_)),
+			encoder_bits_(std::move(other.encoder_bits_)), decoder_bits_(std::move(other.decoder_bits_))
 		{
-			other.encoder_state_ = nullptr;
-			other.decoder_state_ = nullptr;
-			speex_bits_init(&other.encoder_bits_);
-			speex_bits_init(&other.decoder_bits_);
+
 		}
 
 		SpeexTranscoder& SpeexTranscoder::operator=(SpeexTranscoder&& other) noexcept
 		{
-			if (this != &other)
+			if (this != &other) 
 			{
-				Cleanup();
-
-				encoder_state_ = other.encoder_state_;
-				decoder_state_ = other.decoder_state_;
-				encoder_bits_ = other.encoder_bits_;
-				decoder_bits_ = other.decoder_bits_;
-
-				other.encoder_state_ = nullptr;
-				other.decoder_state_ = nullptr;
-				speex_bits_init(&other.encoder_bits_);
-				speex_bits_init(&other.decoder_bits_);
+				encoder_state_ = std::move(other.encoder_state_);
+				decoder_state_ = std::move(other.decoder_state_);
+				encoder_bits_ = std::move(other.encoder_bits_);
+				decoder_bits_ = std::move(other.decoder_bits_);
 			}
+
 			return *this;
 		}
 
@@ -60,16 +60,16 @@ namespace VTM
 				std::copy_n(linear_pcm_audio.begin() + offset, samples_to_copy, frame_data.begin());
 				std::fill(frame_data.begin() + samples_to_copy, frame_data.end(), 0);
 				/* Reset bit-packer and encode one frame */
-				speex_bits_reset(&encoder_bits_);
-				speex_encode_int(encoder_state_, frame_data.data(), &encoder_bits_); //The encoded bits are now inside encode_bits_.
+				speex_bits_reset(encoder_bits_);
+				speex_encode_int(encoder_state_.get(), frame_data.data(), encoder_bits_); //The encoded bits are now inside encode_bits_.
 				/* Append the frame to the output vector */
-				const size_t encoded_bytes = speex_bits_nbytes(&encoder_bits_); //Query the number of encoded bytes
+				const size_t encoded_bytes = speex_bits_nbytes(encoder_bits_); //Query the number of encoded bytes
 				const size_t old_size = encoded_audio.size();
 
 				encoded_audio.resize(old_size + encoded_bytes);
 
 				const int written = speex_bits_write(
-					&encoder_bits_,
+					encoder_bits_,
 					reinterpret_cast<char*>(encoded_audio.data() + old_size),
 					encoded_bytes
 				);
@@ -85,7 +85,7 @@ namespace VTM
 			constexpr int kCorruptStream = -2;
 
 			/* Load the whole stream into libspeex bit-buffer */
-			speex_bits_read_from(&decoder_bits_, reinterpret_cast<const char*>(encoded_audio.data()), encoded_audio.size());
+			speex_bits_read_from(decoder_bits_, reinterpret_cast<const char*>(encoded_audio.data()), encoded_audio.size());
 			std::array<int16_t, kFrameSize> temp_frame = { 0 }; // per-frame PCM buffer
 			bool is_processing = true;
 			linear_pcm_audio.clear();
@@ -93,7 +93,7 @@ namespace VTM
 			while (is_processing)
 			{
 				std::fill(temp_frame.begin(), temp_frame.end(), 0);
-				int ret = speex_decode_int(decoder_state_, &decoder_bits_, temp_frame.data());
+				int ret = speex_decode_int(decoder_state_.get(), decoder_bits_, temp_frame.data());
 				switch (ret)
 				{
 				case kNoError: 
@@ -116,43 +116,20 @@ namespace VTM
 			return CodecInfoByType(PayloadType::Speex);
 		}
 
-		void SpeexTranscoder::Initialize()
+		void SpeexTranscoder::DestroySpeexEncoder(void* ptr) 
 		{
-			encoder_state_ = speex_encoder_init(&speex_nb_mode);
-			if (!encoder_state_)
+			if (ptr)
 			{
-				LOG_FATAL("Failed to initialize Speex encoder");
-				throw std::bad_alloc();
+				speex_encoder_destroy(ptr);
 			}
-
-			decoder_state_ = speex_decoder_init(&speex_nb_mode);
-			if (!decoder_state_)
-			{
-				LOG_FATAL("Failed to initialize Speex decoder");
-				speex_encoder_destroy(encoder_state_);
-				throw std::bad_alloc();
-			}
-
-			speex_bits_init(&encoder_bits_);
-			speex_bits_init(&decoder_bits_);
 		}
 
-		void SpeexTranscoder::Cleanup() noexcept
+		void SpeexTranscoder::DestroySpeexDecoder(void* ptr) 
 		{
-			if (encoder_state_)
+			if (ptr)
 			{
-				speex_encoder_destroy(encoder_state_);
-				encoder_state_ = nullptr;
+				speex_decoder_destroy(ptr);
 			}
-
-			if (decoder_state_)
-			{
-				speex_decoder_destroy(decoder_state_);
-				decoder_state_ = nullptr;
-			}
-
-			speex_bits_destroy(&encoder_bits_);
-			speex_bits_destroy(&decoder_bits_);
 		}
 	}
 }

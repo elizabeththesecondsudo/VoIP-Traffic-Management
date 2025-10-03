@@ -23,24 +23,26 @@ namespace VTM
         {
             using RtcpType = RtcpPacket::RtcpType;
 
+            // The RTP header must be at least 12 bytes long.
             if (buffer.size() < RtpPacket::kRtpBasicHeaderSize)
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::TooShort));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::TooShort));
             }
 
             const uint8_t byte0 = buffer[0];
             const uint8_t byte1 = buffer[1];
 
             result.header_.version = (byte0 >> 6) & 0x03;
-            if (result.header_.version != RtpPacket::kRtpVersion) // RTP version field must equal 2.
+            // RTP version field must equal 2.
+            if (result.header_.version != RtpPacket::kRtpVersion) 
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidVersion)); 
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidVersion));
             }
 
-            /*The payload type must be known, and in particular it must not be equal to SR or RR.*/
+            // Reject packets that are actually RTCP (SR/RR)
             if (byte1 == static_cast<uint8_t>(RtcpType::Sr) || byte1 == static_cast<uint8_t>(RtcpType::Rr))
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidPayloadType));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidPayloadType));
             }
 
             result.header_.padding = (byte0 >> 5) & 0x01;
@@ -52,9 +54,10 @@ namespace VTM
             result.header_.timestamp = Utils::ReadUint32(buffer, 4);
             result.header_.ssrc = Utils::ReadUint32(buffer, 8);
 
+            // Ensure payload type is supported by the codec layer
             if (!AudioTranscoding::IsSupportedPayloadType(result.header_.payload_type))
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidPayloadType));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidPayloadType));
             }
 
             result.metadata_.payload_offset = RtpPacket::kRtpBasicHeaderSize;
@@ -67,18 +70,19 @@ namespace VTM
             if (!result.header_.csrc_count) return {};
 
             size_t csrc_bytes = result.header_.csrc_count * sizeof(uint32_t);
-            /*The length of the packet must be consistent with CC*/
-            if (!Utils::EnsureAvailable(buffer, result.metadata_.payload_offset, csrc_bytes))
+            // Validate the declared CSRC count and ensure sufficient buffer size.
+            if (!Utils::EnsureAvailable(buffer, result.metadata_.payload_offset, csrc_bytes) ||
+                result.header_.csrc_count > RtpPacket::kMaxCsrcCount)
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidCSRCList));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidCSRCList));
             }
 
-            result.header_.csrc_list.clear();
+            // Read each 32-bit CSRC entry into the header list.
             for (size_t i = 0; i < result.header_.csrc_count; ++i) 
             {
                 size_t offset = result.metadata_.payload_offset + i * sizeof(uint32_t);
                 uint32_t csrc = Utils::ReadUint32(buffer, offset);
-                result.header_.csrc_list.push_back(csrc);
+                result.header_.csrc_list[i] = csrc;
             }
 
             result.metadata_.payload_offset += csrc_bytes;
@@ -89,17 +93,14 @@ namespace VTM
 
         std::expected<void, RtpParsingError> RtpParser::ParseExtension(RtpPacket& result, std::span<const uint8_t> buffer)
         {
-            /*The X bit must be zero if the profile does not specify that the
-            header extension mechanism may be used.  Otherwise, the extension
-            length field must be less than the total packet size minus the
-            fixed header length and padding.*/
             if (!result.header_.extension) return {};
 
             if (!Utils::EnsureAvailable(buffer, result.metadata_.payload_offset, sizeof(uint32_t)))
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidExtensionHeader));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidExtensionHeader));
             }
 
+            // Ensure there are at least 4 bytes for the extension header itself.
             result.extension_header_.profile_defined = Utils::ReadUint16(buffer, result.metadata_.payload_offset);
             result.extension_header_.length_words = Utils::ReadUint16(buffer, result.metadata_.payload_offset + sizeof(uint16_t));
             result.metadata_.payload_offset += RtpPacket::kRtpBasicExtensionHeaderSize;
@@ -107,11 +108,11 @@ namespace VTM
             size_t extension_data_bytes = result.extension_header_.length_words * sizeof(uint32_t);
             if (!Utils::EnsureAvailable(buffer, result.metadata_.payload_offset, extension_data_bytes))
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidExtensionHeader));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidExtensionHeader));
             }
 
-            result.extension_header_.extension_data.assign(buffer.begin() + result.metadata_.payload_offset,
-                buffer.begin() + result.metadata_.payload_offset + extension_data_bytes);
+            // Slice out the extension data segment
+            result.extension_header_.extension_data = buffer.subspan(result.metadata_.payload_offset, extension_data_bytes);
             result.metadata_.payload_offset += extension_data_bytes;
             result.metadata_.extension_data_bytes = extension_data_bytes;
 
@@ -122,13 +123,12 @@ namespace VTM
         {
             if (!result.header_.padding) return {};
 
+            //The last byte of the packet indicates how many bytes of padding were added to the end.
             result.metadata_.padding_bytes = buffer.back();
-            /*If the P bit is set, then the last octet of the packet must
-            contain a valid octet count, in particular, less than the total InvalidPadding
-            packet length minus the header size.*/
+            // The padding must be less than the payload length.
             if (result.metadata_.padding_bytes == 0 || result.metadata_.padding_bytes > buffer.size() - result.metadata_.payload_offset)
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidPadding));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidPadding));
             }
 
             return {};
@@ -138,10 +138,11 @@ namespace VTM
         {
             if (!Utils::EnsureAvailable(buffer, result.metadata_.payload_offset, result.metadata_.padding_bytes))
             {
-                return std::unexpected(RtpParsingError(RtpParsingErrorCode::InvalidPayload));
+                return std::unexpected(RtpParsingError(RtpParsingError::ErrorCode::InvalidPayload));
             }
 
-            result.payload_.assign(buffer.begin() + result.metadata_.payload_offset, buffer.end() - result.metadata_.padding_bytes);
+            const size_t payload_size = buffer.size() - result.metadata_.payload_offset - result.metadata_.padding_bytes;
+            result.payload_ = buffer.subspan(result.metadata_.payload_offset, payload_size);
 
             return {};
         }

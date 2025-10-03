@@ -6,6 +6,12 @@
 #include "FrontendBridge.h"
 #include "Translator.h"
 
+/*
+* TODO for next time:
+*   make a struct SessionContext that will contains uuid, endpoints, translator
+*   resolve to jitter buffer -> translator problem once and for all
+*/
+
 int main()
 {
     try

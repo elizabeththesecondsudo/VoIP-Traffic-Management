@@ -113,13 +113,13 @@ namespace VTM
 
 				if (ec)
 				{
-					return std::unexpected(FrontendError(ec, FrontendErrorCode::Read));
+					return std::unexpected(FrontendError(ec, FrontendError::ErrorCode::Read));
 				}
 
 				if (!value.is_object())
 				{
 					ec = make_error_code(boost::system::errc::invalid_argument);
-					return std::unexpected(FrontendError(ec, FrontendErrorCode::Read));
+					return std::unexpected(FrontendError(ec, FrontendError::ErrorCode::Read));
 				}
 
 				return value.as_object();

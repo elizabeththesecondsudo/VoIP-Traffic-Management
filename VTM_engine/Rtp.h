@@ -1,8 +1,8 @@
 #ifndef RTP_H
 #define RTP_H
 
-#include <vector>
 #include <span>
+#include <array>
 #include <limits>
 #include "SystemErrors.h"
 
@@ -17,6 +17,7 @@ namespace VTM
             static constexpr inline uint8_t kRtpVersion = 2;
             static constexpr inline uint16_t kMaxSequenceNumber = std::numeric_limits<uint16_t>::max();
             static constexpr inline uint32_t kMaxTimestamp = std::numeric_limits<uint32_t>::max();
+            static constexpr inline size_t kMaxCsrcCount = 15;
             static constexpr inline size_t kRtpBasicHeaderSize = 12;
             static constexpr inline size_t kRtpBasicExtensionHeaderSize = 4;
 
@@ -33,14 +34,14 @@ namespace VTM
                 uint16_t sequence_number;
                 uint32_t timestamp;
                 uint32_t ssrc;
-                std::vector<uint32_t> csrc_list;
+                std::array<uint32_t, kMaxCsrcCount> csrc_list = { 0 };
             };
 
             struct RtpExtensionHeader
             {
                 uint16_t profile_defined;
                 uint16_t length_words;
-                std::vector<uint8_t> extension_data;
+                std::span<const uint8_t> extension_data;
             };
 
             struct RtpMetadata
@@ -76,7 +77,7 @@ namespace VTM
             // === Internal logic ===
             RtpHeader header_;
             RtpExtensionHeader extension_header_;
-            std::vector<uint8_t> payload_;
+            std::span<const uint8_t> payload_;
             RtpMetadata metadata_;
         };
 

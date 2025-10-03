@@ -24,13 +24,14 @@ namespace VTM
             return sdes;
         }
 
-        std::expected<RtcpSourceDescription::SdesBlock, RtcpParsingError> RtcpSdesParser::MakeBlock(std::span<const uint8_t> buffer, size_t& offset)
+        std::expected<RtcpSourceDescription::Block, RtcpParsingError> RtcpSdesParser::MakeBlock(std::span<const uint8_t> buffer, size_t& offset)
         {
-            RtcpSourceDescription::SdesBlock block;
+            using SdesBlock = RtcpSourceDescription::Block;
+            SdesBlock block;
 
             if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint32_t)))
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::SdesHeaderTooShort));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::SdesHeaderTooShort));
             }
 
             block.ssrc = Utils::ReadUint32(buffer, offset);
@@ -56,26 +57,27 @@ namespace VTM
             {
                 if (buffer[offset++] != 0)
                 {
-                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidSdesBlockPadding));
+                    return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidSdesBlockPadding));
                 }
                 ++block_len;
             }
 
             if (block_len % sizeof(uint32_t) != 0)
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidSdesBlockPadding));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidSdesBlockPadding));
             }
 
             return block;
         }
 
-        std::expected<RtcpSourceDescription::SdesItem, RtcpParsingError> RtcpSdesParser::MakeItem(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
+        std::expected<RtcpSourceDescription::Block::Item, RtcpParsingError> RtcpSdesParser::MakeItem(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset)
         { 
-            RtcpSourceDescription::SdesItem item;
+            using SdesItem = RtcpSourceDescription::Block::Item;
+            SdesItem item;
 
             if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint8_t)))
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::MissingSdesItemTypeByte));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::MissingSdesItemTypeByte));
             }
             item.type = buffer[offset++];
             ++block_len;
@@ -84,21 +86,23 @@ namespace VTM
             if (item.type < static_cast<uint8_t>(RtcpSourceDescription::SdesType::Cname) ||
                 item.type > static_cast<uint8_t>(RtcpSourceDescription::SdesType::Priv))
             {
-                return std::unexpected(RtcpParsingErrorCode::InvalidSdesItemType);
+                return std::unexpected(RtcpParsingError::ErrorCode::InvalidSdesItemType);
             }
 
             if (!Utils::EnsureAvailable(buffer, offset, sizeof(uint8_t)))
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::MissingSdesItemLengthByte));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::MissingSdesItemLengthByte));
             }
+
             item.length = buffer[offset++];
             ++block_len;
 
             if (!Utils::EnsureAvailable(buffer, offset, item.length))
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::SdesItemTooLong));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::SdesItemTooLong));
             }
-            item.data.assign(buffer.begin() + offset, buffer.begin() + offset + item.length);
+
+            item.data = buffer.subspan(offset, item.length);
             offset += item.length;
             block_len += item.length;
 

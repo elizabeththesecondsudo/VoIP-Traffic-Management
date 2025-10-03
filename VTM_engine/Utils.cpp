@@ -53,7 +53,7 @@ namespace VTM
 
         bool EnsureAvailable(std::span<const uint8_t> buffer, size_t offset, size_t bytes) noexcept
         {
-            return buffer.size() >= offset + bytes;
+            return bytes <= buffer.size() && offset <= buffer.size() - bytes;
         }
 
         int RoundDown(int value, int step) noexcept

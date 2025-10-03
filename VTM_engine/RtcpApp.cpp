@@ -13,14 +13,14 @@ namespace VTM
 
 			if (type_info.size() < RtcpApp::kRtcpAppAddHeaderSize)
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::AppHeaderTooShort));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::AppHeaderTooShort));
 			}
 			app.ssrc_ = Utils::ReadUint32(type_info, 0);
 
 			offset += sizeof(uint32_t);
 			if (offset + app.app_name_.size() > type_info.size())
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::MissingAppName));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::MissingAppName));
 			}
 			for (size_t i = 0; i < app.app_name_.size(); ++i)
 			{
@@ -31,9 +31,10 @@ namespace VTM
 			const size_t data_size = type_info.size() - offset;
 			if (data_size % sizeof(uint32_t) != 0)
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::AppDataNotAligned));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::AppDataNotAligned));
 			}
-			app.app_data_.assign(type_info.begin() + offset, type_info.end());
+
+			app.app_data_ = type_info.subspan(offset, data_size);
 
 			return app;
 		}

@@ -113,12 +113,12 @@ namespace VTM
 
 		void Logger::LogInfo(std::string_view message)
 		{
-			BOOST_LOG_TRIVIAL(warning) << message;
+			BOOST_LOG_TRIVIAL(info) << message;
 		}
 
 		void Logger::LogWarning(std::string_view message)
 		{
-			BOOST_LOG_TRIVIAL(info) << message;
+			BOOST_LOG_TRIVIAL(warning) << message;
 		}
 
 		void Logger::LogError(std::string_view message)

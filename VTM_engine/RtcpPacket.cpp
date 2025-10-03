@@ -11,7 +11,7 @@ namespace VTM
 
 			if (buffer.size() < RtcpPacket::kRtcpCommonHeaderSize)
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TooSmallForHeader));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::TooSmallForHeader));
 			}
 
 			packet.metadata_.length_bytes = buffer.size();
@@ -30,12 +30,12 @@ namespace VTM
 			result.metadata_.padding_bytes = buffer.back();
 			if (result.metadata_.padding_bytes > buffer.size())
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPaddingValue));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidPaddingValue));
 			}
 
 			if (!Utils::EnsureAvailable(buffer, result.metadata_.padding_bytes, RtcpPacket::kRtcpCommonHeaderSize))
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPaddingValue));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidPaddingValue));
 			}
 
 			return {};
@@ -68,7 +68,7 @@ namespace VTM
 				if (auto app = RtcpAppParser::Parse(type_info); app.has_value()) result.type_info_ = std::move(*app);
 				else return std::unexpected(app.error());
 				break;
-			default: return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPacketType));
+			default: return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidPacketType));
 			}
 
 			return {};

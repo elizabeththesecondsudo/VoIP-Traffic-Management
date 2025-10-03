@@ -15,17 +15,17 @@ namespace VTM
         {
         public:
             // === Nested Types ===
-            struct SdesItem
+            struct Block
             {
-                uint8_t type = 0;
-                uint8_t length = 0;
-                std::vector<uint8_t> data;
-            };
+                struct Item
+                {
+                    uint8_t type = 0;
+                    uint8_t length = 0;
+                    std::span<const uint8_t> data;
+                };
 
-            struct SdesBlock
-            {
                 uint32_t ssrc = 0;
-                std::vector<SdesItem> items;
+                std::vector<Item> items;
             };
 
             enum class SdesType
@@ -47,7 +47,7 @@ namespace VTM
 
         public:
             // === Accessors ===
-            const std::vector<SdesBlock>& Blocks() const noexcept { return blocks_; }
+            const std::vector<Block>& Blocks() const noexcept { return blocks_; }
 
         public:
             // === Operators ===
@@ -60,7 +60,7 @@ namespace VTM
         private:
             // === Internal State ===
             RtcpSourceDescription() noexcept = default;
-            std::vector<SdesBlock> blocks_;
+            std::vector<Block> blocks_;
         };
 
         class RtcpSdesParser
@@ -71,8 +71,8 @@ namespace VTM
 
         private:
             // === Internal Helpers ===
-            static std::expected<RtcpSourceDescription::SdesBlock, RtcpParsingError> MakeBlock(std::span<const uint8_t> buffer, size_t& offset);
-            static std::expected<RtcpSourceDescription::SdesItem, RtcpParsingError> MakeItem(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset);
+            static std::expected<RtcpSourceDescription::Block, RtcpParsingError> MakeBlock(std::span<const uint8_t> buffer, size_t& offset);
+            static std::expected<RtcpSourceDescription::Block::Item, RtcpParsingError> MakeItem(std::span<const uint8_t> buffer, size_t& block_len, size_t& offset);
         };
     }
 }

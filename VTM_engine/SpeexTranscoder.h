@@ -2,6 +2,7 @@
 #define SPEEX_TRANSCODER_H
 
 #include <speex/speex.h>
+#include <memory>
 #include "Transcoder.h"
 
 namespace VTM
@@ -15,17 +16,14 @@ namespace VTM
             static constexpr inline size_t kFrameSize = 160; // 20ms 8kHz per channel
 
         public:
-            // === Constructors / Destructors ===
+            // === Lifecycle ===
             SpeexTranscoder();
-            ~SpeexTranscoder() noexcept override final;
+            ~SpeexTranscoder() noexcept override = default;
 
         public:
-            // === Deleted Copy Operations ===
+            // === Copy and Move Operations ===
             SpeexTranscoder(const SpeexTranscoder&) = delete;
             SpeexTranscoder& operator=(const SpeexTranscoder&) = delete;
-
-        public:
-            // === Move Operations ===
             SpeexTranscoder(SpeexTranscoder&& other) noexcept;
             SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept;
 
@@ -36,16 +34,60 @@ namespace VTM
             const CodecInfo& Info() const noexcept override;
 
         private:
-            // === Internal Helpers ===
-            void Initialize();
-            void Cleanup() noexcept;
+            // === Nested types ===
+            class SpeexBitsWrapper 
+            {
+            public:
+                // === Lifecycle ===
+                SpeexBitsWrapper() { speex_bits_init(&bits_); }
+                ~SpeexBitsWrapper() { speex_bits_destroy(&bits_); }
+
+            public:
+                // === Deleted Copy ===
+                SpeexBitsWrapper(const SpeexBitsWrapper&) = delete;
+                SpeexBitsWrapper& operator=(const SpeexBitsWrapper&) = delete;
+
+            public:
+                // === Move Operations ===
+                SpeexBitsWrapper(SpeexBitsWrapper&& other) noexcept 
+                    :bits_(other.bits_)
+                {
+                    speex_bits_init(&other.bits_);
+                }
+
+                SpeexBitsWrapper& operator=(SpeexBitsWrapper&& other) noexcept
+                {
+                    if (this != &other) 
+                    {
+                        speex_bits_destroy(&bits_);
+                        bits_ = other.bits_;
+                        speex_bits_init(&other.bits_);
+                    }
+
+                    return *this;
+                }
+
+            public:
+                // === Operators ===
+                operator SpeexBits*() { return &bits_; }
+                operator const SpeexBits*() const { return &bits_; }
+
+            private:
+                // === Internal State ===
+                SpeexBits bits_;
+            };
+
+        private:
+            // === Custom deleters ===
+            static void DestroySpeexEncoder(void* ptr);
+            static void DestroySpeexDecoder(void* ptr);
 
         private:
             // === Internal State ===
-            void* encoder_state_ = nullptr;
-            void* decoder_state_ = nullptr;
-            SpeexBits encoder_bits_;
-            SpeexBits decoder_bits_;
+            std::unique_ptr<void, decltype(&DestroySpeexEncoder)> encoder_state_{ nullptr, &DestroySpeexEncoder };
+            std::unique_ptr<void, decltype(&DestroySpeexDecoder)> decoder_state_{ nullptr, &DestroySpeexDecoder };
+            SpeexBitsWrapper encoder_bits_;
+            SpeexBitsWrapper decoder_bits_;
         };
     }
 }

@@ -10,7 +10,7 @@ namespace VTM
 
 			if (blocks_info_view.size() < static_cast<size_t>(count * kBlockSize))
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidBlockReportSpan));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidBlockReportSpan));
 			}
 
 			std::vector<RtcpBlockReport> blocks;

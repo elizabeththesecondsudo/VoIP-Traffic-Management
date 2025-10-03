@@ -21,7 +21,7 @@
                 "ip": "127.0.0.1",
                 "rtp_port": 62144,
                 "rtcp_port": 62145,
-                "codec": "Opus",
+                "codec": "opus",
                 "max_packet_size": 1500
             }
         }

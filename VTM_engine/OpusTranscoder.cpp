@@ -1,5 +1,17 @@
+#include <array>
 #include "OpusTranscoder.h"
 #include "Logger.h"
+
+#define OPUS_CTL_CHECK(x)                                                              \
+    do                                                                                 \
+    {                                                                                  \
+        int err = (x);                                                                 \
+        if (err != OPUS_OK)                                                            \
+        {                                                                              \
+            LOG_ERROR(std::format("Opus CTL failed: {}", opus_strerror(err)));         \
+            throw std::runtime_error("Opus encoder configuration failed");             \
+        }                                                                              \
+    } while (0)
 
 namespace VTM
 {
@@ -7,51 +19,46 @@ namespace VTM
     {
         OpusTranscoder::OpusTranscoder()
         {
-            Initialize();
-        }
+            int error;
 
-        OpusTranscoder::~OpusTranscoder() noexcept
-        {
-            Cleanup();
-        }
-
-        OpusTranscoder::OpusTranscoder(OpusTranscoder&& other) noexcept
-            : encoder_state_(other.encoder_state_), decoder_state_(other.decoder_state_)
-        {
-            other.encoder_state_ = nullptr;
-            other.decoder_state_ = nullptr;
-        }
-
-        OpusTranscoder& OpusTranscoder::operator=(OpusTranscoder&& other) noexcept
-        {
-            if (this != &other)
+            auto* encoder = opus_encoder_create(kSampleRate, kMonoChannels, OPUS_APPLICATION_VOIP, &error);
+            if (error != OPUS_OK)
             {
-                Cleanup();
-
-                encoder_state_ = other.encoder_state_;
-                decoder_state_ = other.decoder_state_;
-
-                other.encoder_state_ = nullptr;
-                other.decoder_state_ = nullptr;
+                LOG_FATAL(std::format("Opus encoder creation failed: {}", opus_strerror(error)));
+                throw std::bad_alloc();
             }
 
-            return *this;
+            auto* decoder = opus_decoder_create(kSampleRate, kMonoChannels, &error);
+            if (error != OPUS_OK)
+            {
+                LOG_FATAL(std::format("Opus decoder creation failed: {}", opus_strerror(error)));
+                opus_encoder_destroy(encoder);
+                throw std::bad_alloc();
+            }
+
+            encoder_state_.reset(encoder);
+            decoder_state_.reset(decoder);
+
+            SetEncoderParameters();
+            LOG_INFO("in OpusTranscoder::OpusTranscoder()");
         }
 
         void OpusTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
         {
-            static constexpr size_t kMaxPacketSize = 1275; // Worst-case packet size for Opus (RFC6716) is 1275 bytes per frame + headers
+            // --- Max possible Opus frame size (RFC6716: 1275 bytes per frame) ---
+            constexpr size_t kMaxPacketSize = 1275;
+            std::array<uint8_t, kMaxPacketSize> buffer = { 0 };
 
-            encoded_audio.resize(kMaxPacketSize);
-
+            // Encodes PCM samples into a compressed Opus frame.
             const int encoded_bytes = opus_encode(
-                encoder_state_,
-                linear_pcm_audio.data(),
-                kFrameSize,
-                encoded_audio.data(),
-                static_cast<opus_int32>(kMaxPacketSize)
+                encoder_state_.get(),            
+                linear_pcm_audio.data(),         
+                kFrameSize,                      
+                buffer.data(),
+                static_cast<opus_int32>(kMaxPacketSize) 
             );
 
+            // === Error handling ===
             if (encoded_bytes < 0)
             {
                 LOG_ERROR(std::format("Opus encoding failed: {}", opus_strerror(encoded_bytes)));
@@ -59,25 +66,27 @@ namespace VTM
                 return;
             }
 
-            encoded_audio.resize(encoded_bytes);
+            // Trim vector to actual encoded length
+            encoded_audio.assign(buffer.begin(), buffer.begin() + encoded_bytes);
         }
 
         void OpusTranscoder::Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio)
         {
-            constexpr int kUseFec = 0;
-            const int max_samples = kFrameSize * kMonoChannels; // per channel
+            constexpr int kUseFec = 0; // Disable Forward Error Correction 
+            constexpr int kMaxSamples = kFrameSize * kMonoChannels; 
+            std::array<int16_t, kMaxSamples> buffer = { 0 };
 
-            linear_pcm_audio.resize(max_samples);
-
+            // === Perform decoding ===
             const int decoded_samples = opus_decode(
-                decoder_state_,
+                decoder_state_.get(),
                 encoded_audio.data(),
                 static_cast<opus_int32>(encoded_audio.size()),
-                linear_pcm_audio.data(),
+                buffer.data(),
                 kFrameSize,
                 kUseFec
             );
 
+            // === Error handling ===
             if (decoded_samples < 0)
             {
                 LOG_ERROR(std::format("Opus decoding failed: {}", opus_strerror(decoded_samples)));
@@ -85,7 +94,8 @@ namespace VTM
                 return;
             }
 
-            linear_pcm_audio.resize(static_cast<size_t>(decoded_samples) * kMonoChannels);
+            // Adjust the output vector to the actual number of decoded samples
+            linear_pcm_audio.assign(buffer.begin(), buffer.begin() + decoded_samples);
         }
 
         const CodecInfo& OpusTranscoder::Info() const noexcept
@@ -93,43 +103,33 @@ namespace VTM
             return CodecInfoByType(PayloadType::Opus);
         }
 
-        void OpusTranscoder::Initialize()
+        void OpusTranscoder::SetEncoderParameters()
         {
-            int error;
+            // Set narrowband bandwidth (8 kHz sample rate)
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND))); 
+            // Optimize encoder for voice input
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE))); 
+            // Set target bitrate according to codec info
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_BITRATE(CodecInfoByType(PayloadType::Opus).bitrate)));
+            // Disable variable bitrate to keep RTP packet sizes stable
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_VBR(0))); 
+            // Set encoder complexity (tradeoff between CPU and quality)
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_COMPLEXITY(5)));
+        }
 
-            encoder_state_ = opus_encoder_create(kSampleRate, kMonoChannels, OPUS_APPLICATION_VOIP, &error);
-            if (error != OPUS_OK)
+        void OpusTranscoder::DestroyOpusEncoder(OpusEncoder* ptr) noexcept
+        {
+            if (ptr)
             {
-                LOG_FATAL(std::format("Opus encoder creation failed: {}", opus_strerror(error)));
-                throw std::bad_alloc();
-            }
-
-            opus_encoder_ctl(encoder_state_, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_NARROWBAND)); // 8kHz NB
-            opus_encoder_ctl(encoder_state_, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE)); // optimize for speech
-            opus_encoder_ctl(encoder_state_, OPUS_SET_BITRATE(CodecInfoByType(PayloadType::Opus).bitrate));
-            opus_encoder_ctl(encoder_state_, OPUS_SET_VBR(0)); // disable VBR for RTP stability
-            opus_encoder_ctl(encoder_state_, OPUS_SET_COMPLEXITY(5));
-
-            decoder_state_ = opus_decoder_create(kSampleRate, kMonoChannels, &error);
-            if (error != OPUS_OK)
-            {
-                LOG_FATAL(std::format("Opus decoder creation failed: {}", opus_strerror(error)));
-                Cleanup();
-                throw std::bad_alloc();
+                opus_encoder_destroy(ptr);
             }
         }
 
-        void OpusTranscoder::Cleanup() noexcept
+        void OpusTranscoder::DestroyOpusDecoder(OpusDecoder* ptr) noexcept
         {
-            if (encoder_state_)
+            if (ptr)
             {
-                opus_encoder_destroy(encoder_state_);
-                encoder_state_ = nullptr;
-            }
-            if (decoder_state_)
-            {
-                opus_decoder_destroy(decoder_state_);
-                decoder_state_ = nullptr;
+                opus_decoder_destroy(ptr);
             }
         }
     }

@@ -3,7 +3,7 @@
 
 #include <cstdint>
 #include <span>
-#include <vector>
+#include <array>
 #include <ostream>
 #include "SystemErrors.h"
 
@@ -14,12 +14,15 @@ namespace VTM
         class RtcpBye
         {
         public:
+            static constexpr inline size_t kMaxSsrcCount = 31;
+
+        public:
             // === Lifecycle ===
             ~RtcpBye() noexcept = default;
 
         public:
             // === Accessors ===
-            const std::vector<uint32_t>& Ssrcs() const noexcept { return ssrcs_; }
+            std::span<const uint32_t> Ssrcs() const noexcept { return { ssrcs_.data(), ssrc_count_ }; }
 
         public:
             // === Operators ===
@@ -32,7 +35,10 @@ namespace VTM
         private:
             // === Internal State ===
             RtcpBye() noexcept = default;
-            std::vector<uint32_t> ssrcs_; // SSRCs of sources leaving
+
+        private:
+            std::array<uint32_t, kMaxSsrcCount> ssrcs_ = { 0 };
+            size_t ssrc_count_ = 0;
         };
 
         class RtcpByeParser

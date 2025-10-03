@@ -21,7 +21,8 @@ namespace VTM
                 uint32_t jitter_ts = 0;
                 float jitter_ms = 0.0f;
                 float lost_rate = 0.0f;
-                float latency = 0.0f;
+                float estimated_latency_ms = 0.0f; 
+                float rtt_ms = 0.0f;
             };
 
             struct CommStats
@@ -42,19 +43,13 @@ namespace VTM
             void HandleSenderReport(const PacketParser::RtcpSenderReport& sr_packet);
             void HandleReceptionReport(const PacketParser::RtcpReceptionReport& rr_packet);
             void HandleSourceDescription(const PacketParser::RtcpSourceDescription& sdes_packet);
-            void UpdateReceiveStats(size_t payload_size);
-            void SetSsrc(uint32_t ssrc);
+            void UpdateReceiveStats(size_t payload_size) noexcept;
+            void SetSsrc(uint32_t ssrc) noexcept;
 
         public:
             // === Accessors ===
-            uint32_t JitterTimestamp() const noexcept { return source_metrics_.jitter_ts; }
-            float JitterMs() const noexcept { return source_metrics_.jitter_ms; }
-            float LostRate() const noexcept { return source_metrics_.lost_rate; }
-            float Latency() const noexcept { return source_metrics_.latency; }
-            uint64_t BytesReceived() const noexcept { return comm_stats_.bytes_received; }
-            uint64_t PacketsReceived() const noexcept { return comm_stats_.packets_received; }
-            uint64_t SenderReportBytesSent() const noexcept { return comm_stats_.sr_bytes_sent; }
-            uint64_t SenderReportPacketsSent() const noexcept { return comm_stats_.sr_packets_sent; }
+            const QosMetrics& SourceStats() const noexcept { return source_metrics_; }
+            const CommStats& CommunicationStats() const noexcept { return comm_stats_; }
             uint32_t Ssrc() const noexcept { return ssrc_; }
             std::string_view Cname() const noexcept { return cname_; }
             const boost::uuids::uuid& SessionId() const noexcept { return belong_to_session_; }
@@ -62,9 +57,12 @@ namespace VTM
 
         private:
             // === Internal Helpers ===
-            static void NowNtp(uint32_t& out_secs, uint32_t& out_frac) noexcept;
-            void UpdateSenderReportStats(uint32_t packets_sent, uint32_t octets_sent);
-            void ComputeLostRate(uint32_t total_sent);
+            void UpdateJitterFromBlock(const PacketParser::RtcpBlockReport& block) noexcept;
+            void CalculateLatencyFromSenderReport(const PacketParser::RtcpSenderReport& sr_packet);
+            static std::pair<uint32_t, uint32_t> NowNtp() noexcept;
+            void UpdateSenderReportStats(uint32_t packets_sent, uint32_t octets_sent) noexcept;
+            void ComputeRttFromReceptionReport(const PacketParser::RtcpBlockReport& block) noexcept;
+            void SendFrontendQosUpdate() const;
 
         private:
             // === Internal State ===

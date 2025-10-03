@@ -10,7 +10,7 @@ namespace VTM
 
 			if (type_info.size() < RtcpReceptionReport::kRtcpRrAddHeaderSize)
 			{
-				return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::RRHeaderTooShort));
+				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::RrHeaderTooShort));
 			}
 
 			report.ssrc_ = Utils::ReadUint32(type_info, 0);

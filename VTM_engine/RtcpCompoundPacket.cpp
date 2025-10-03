@@ -13,7 +13,7 @@ namespace VTM
 
             if (buffer.size() < RtcpPacket::kRtcpCommonHeaderSize)
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TooSmallForHeader));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::TooSmallForHeader));
             }
 
             return ValidateFirstRtcpPacket(buffer)
@@ -32,16 +32,17 @@ namespace VTM
             const uint8_t first_packet_padding = (first_byte >> 5) & 0x01;
             const uint8_t first_packet_type = buffer[1];
 
-            // First RTCP packet must be SR or RR, and must not use padding
+            // It must not use padding.
             if (first_packet_padding)
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::FirstPacketHasPadding));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::FirstPacketHasPadding));
             }
 
+            // The first RTCP packet in a compound packet must be either a Sender Report(SR) or Receiver Report(RR).
             if (first_packet_type != static_cast<uint8_t>(RtcpPacket::RtcpType::Sr) && 
                 first_packet_type != static_cast<uint8_t>(RtcpPacket::RtcpType::Rr))
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::FirstPacketNotSrOrRr));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::FirstPacketNotSrOrRr));
             }
 
             return {};
@@ -59,28 +60,32 @@ namespace VTM
                 const uint16_t length_field = Utils::ReadUint16(buffer, offset + 2);
                 const size_t packet_length = (static_cast<size_t>(length_field) + 1) * sizeof(uint32_t);
 
+                // Ensure Correct RTP version (2)
                 if (version != RtpPacket::kRtpVersion)
                 {
-                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidVersion));
+                    return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidVersion));
                 }
 
+                // Ensure Valid RTCP packet type (SR, RR, SDES, BYE, APP)
                 if (type < static_cast<uint8_t>(RtcpPacket::RtcpType::Sr) || type > static_cast<uint8_t>(RtcpPacket::RtcpType::App))
                 {
-                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::InvalidPacketType));
+                    return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidPacketType));
                 }
 
+                // Ensure Proper total length alignment (in 32-bit words)
                 if (offset + packet_length > buffer.size())
                 {
-                    return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::PacketTooLong));
+                    return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::PacketTooLong));
                 }
 
                 offset += packet_length;
                 ++valid_packets_count;
             }
 
+            // Ensure full buffer consumption without trailing garbage.
             if (offset != buffer.size())
             {
-                return std::unexpected(RtcpParsingError(RtcpParsingErrorCode::TrailingDataAfterLastPacket));
+                return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::TrailingDataAfterLastPacket));
             }
 
             return valid_packets_count;
