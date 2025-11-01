@@ -6,7 +6,7 @@ namespace VTM
 	std::string SocketError::What() const
 	{
 		return std::format("{}: {} ({})",
-			ProtocolInfoByType(protocol_).name,
+			GetProtocolInfo(protocol_).name,
 			ec_.message(),
 			ec_.value());
 	}

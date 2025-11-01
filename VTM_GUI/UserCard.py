@@ -9,6 +9,7 @@ class UserCard(QWidget):
     def __init__(self, ip, rtp_port, codec):
         super().__init__()
 
+        self._qos_dialog = None
         self.ip = ip
         self.rtp_port = rtp_port
         self.codec = codec
@@ -71,87 +72,7 @@ class UserCard(QWidget):
         self.setMinimumWidth(280)
         self.setFixedHeight(500)
 
-        self.setStyleSheet(""" 
-            QWidget {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                                            stop:0 #1e1f23, stop:1 #2c2f33);
-                border-radius: 22px;
-                border: 1px solid #3a3d41;
-                font-family: 'Segoe UI', sans-serif;
-                font-size: 11pt;
-                color: #ffffff;
-                padding: 20px;
-            }
-            QLabel {
-                margin-top: 6px;
-            }
-            QLabel#avatar {
-                border-radius: 50px;
-                background-color: #36393f;
-                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-            }
-            QLabel#name_label {
-                font-size: 18pt;
-                font-weight: 900;
-                padding: 14px;
-                background-color: rgba(255, 255, 255, 0.05);
-                border-radius: 14px;
-            }
-            QLabel#codec_label {
-                font-size: 12pt;
-                color: #a8a8aa;
-                font-style: italic;
-                background-color: rgba(255, 255, 255, 0.03);
-                border-radius: 10px;
-                padding: 5px 14px;
-            }
-            QLabel#qos_label {
-                font-size: 13pt;
-                color: #00d48f;
-                background-color: rgba(0, 212, 143, 0.15);
-                padding: 18px 26px;
-                border-radius: 14px;
-                font-weight: 600;
-                margin-top: 14px;
-                line-height: 140%;
-            }
-            QLabel#quality_label_unknown {
-                font-size: 11pt;
-                font-weight: bold;
-                padding: 6px 14px;
-                border-radius: 10px;
-                background-color: rgba(255,255,255,0.07);
-                border: 1px solid rgba(255,255,255,0.1);
-                color: #999999;
-            }
-            QLabel#quality_label_good {
-                color: #43b581;
-                font-weight: bold;
-                font-size: 11pt;
-                padding: 6px 14px;
-                border-radius: 10px;
-                background-color: rgba(255,255,255,0.07);
-                border: 1px solid rgba(255,255,255,0.1);
-            }
-            QLabel#quality_label_fair {
-                color: #faa61a;
-                font-weight: bold;
-                font-size: 11pt;
-                padding: 6px 14px;
-                border-radius: 10px;
-                background-color: rgba(255,255,255,0.07);
-                border: 1px solid rgba(255,255,255,0.1);
-            }
-            QLabel#quality_label_poor {
-                color: #f04747;
-                font-weight: bold;
-                font-size: 11pt;
-                padding: 6px 14px;
-                border-radius: 10px;
-                background-color: rgba(255,255,255,0.07);
-                border: 1px solid rgba(255,255,255,0.1);
-            }
-        """)
+        self._style()
 
         self._update_icon()
 
@@ -238,3 +159,95 @@ class UserCard(QWidget):
             self.quality_label.setObjectName("quality_label_good")
 
         self.quality_label.setStyleSheet("")
+
+    def _style(self):
+        self.setStyleSheet("""
+            QWidget {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                                            stop:0 #1e1f23, stop:1 #2c2f33);
+                border-radius: 22px;
+                border: 1px solid #3a3d41;
+                font-family: 'Segoe UI', sans-serif;
+                font-size: 11pt;
+                color: #ffffff;
+                padding: 20px;
+            }
+
+            QLabel {
+                margin-top: 6px;
+            }
+
+            QLabel#avatar {
+                border-radius: 50px;
+                background-color: #36393f;
+                box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+            }
+
+            QLabel#name_label {
+                font-size: 18pt;
+                font-weight: 900;
+                padding: 14px;
+                background-color: rgba(255, 255, 255, 0.05);
+                border-radius: 14px;
+            }
+
+            QLabel#codec_label {
+                font-size: 12pt;
+                color: #a8a8aa;
+                font-style: italic;
+                background-color: rgba(255, 255, 255, 0.03);
+                border-radius: 10px;
+                padding: 5px 14px;
+            }
+
+            QLabel#qos_label {
+                font-size: 13pt;
+                color: #00d48f;
+                background-color: rgba(0, 212, 143, 0.15);
+                padding: 18px 26px;
+                border-radius: 14px;
+                font-weight: 600;
+                margin-top: 14px;
+                line-height: 140%;
+            }
+
+            QLabel#quality_label_unknown {
+                font-size: 11pt;
+                font-weight: bold;
+                padding: 6px 14px;
+                border-radius: 10px;
+                background-color: rgba(255,255,255,0.07);
+                border: 1px solid rgba(255,255,255,0.1);
+                color: #999999;
+            }
+
+            QLabel#quality_label_good {
+                color: #43b581;
+                font-weight: bold;
+                font-size: 11pt;
+                padding: 6px 14px;
+                border-radius: 10px;
+                background-color: rgba(255,255,255,0.07);
+                border: 1px solid rgba(255,255,255,0.1);
+            }
+
+            QLabel#quality_label_fair {
+                color: #faa61a;
+                font-weight: bold;
+                font-size: 11pt;
+                padding: 6px 14px;
+                border-radius: 10px;
+                background-color: rgba(255,255,255,0.07);
+                border: 1px solid rgba(255,255,255,0.1);
+            }
+
+            QLabel#quality_label_poor {
+                color: #f04747;
+                font-weight: bold;
+                font-size: 11pt;
+                padding: 6px 14px;
+                border-radius: 10px;
+                background-color: rgba(255,255,255,0.07);
+                border: 1px solid rgba(255,255,255,0.1);
+            }
+        """)

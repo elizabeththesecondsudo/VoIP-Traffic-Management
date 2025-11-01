@@ -10,13 +10,8 @@ class QosGraphDialog(QDialog):
         self.setWindowTitle(f"📈 QoS Graph – {ip_port}")
         self.resize(800, 480)
 
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #2f3136;
-                border-radius: 16px;
-                border: 1px solid #4f545c;
-            }
-        """)
+        self._style()
+
         self.setWindowFlags(self.windowFlags() | Qt.WindowStaysOnTopHint)
 
         self.jitter_data = jitter_list
@@ -85,3 +80,12 @@ class QosGraphDialog(QDialog):
 
         self.figure.tight_layout()
         self.canvas.draw()
+
+    def _style(self):
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #2f3136;
+                border-radius: 16px;
+                border: 1px solid #4f545c;
+            }
+        """)

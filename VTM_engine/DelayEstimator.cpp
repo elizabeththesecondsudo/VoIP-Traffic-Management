@@ -115,14 +115,6 @@ namespace VTM
             late_packet_subwindow_duration_ = late_packet_window_duration_ / kTimingHistoryCount;
         }
 
-        int DelayEstimator::ComputeCost(int latest, float penalty_factor, int late_packet_count) const noexcept
-        {
-            /* Actual cost function that tells us how bad using this delay would be
-            *Cost = latency + penalty for packets arriving too late
-            */
-            return -latest + static_cast<int>(penalty_factor * late_packet_count); //Introduce cost inflation to discourage delay increase
-        }
-
         std::pair<int, int> DelayEstimator::SelectLatestFromHistories(const std::array<size_t, kTimingHistoryCount>& positions) const noexcept
         {
             int latest = static_cast<int>(std::numeric_limits<int16_t>::max());
@@ -144,7 +136,15 @@ namespace VTM
             return { latest, best_history };
         }
 
-        std::pair<bool, int> DelayEstimator::ApplyPenaltyHysteresis(int latest, bool penalty_applied, int late_packet_count) const noexcept
+        int DelayEstimator::ComputeCost(int latest, float penalty_factor, int late_packet_count) noexcept
+        {
+            /* Actual cost function that tells us how bad using this delay would be
+            *Cost = latency + penalty for packets arriving too late
+            */
+            return -latest + static_cast<int>(penalty_factor * late_packet_count); //Introduce cost inflation to discourage delay increase
+        }
+
+        std::pair<bool, int> DelayEstimator::ApplyPenaltyHysteresis(int latest, bool penalty_applied, int late_packet_count) noexcept
         {
             constexpr int kPenalty = 4;
             /* penalty if we're going to increase the amount of late packets (hysteresis) */

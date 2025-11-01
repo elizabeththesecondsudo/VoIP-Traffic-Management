@@ -37,45 +37,7 @@ class RemoveSessionDialog(QDialog):
         layout.addWidget(self.remove_button)
         self.setLayout(layout)
 
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #1e1f22;
-                color: #ffffff;
-                border-radius: 12px;
-                font-family: 'Segoe UI', sans-serif;
-            }
-            QLineEdit {
-                background-color: #2a2d31;
-                color: #f0f0f0;
-                border: 1px solid #50555b;
-                padding: 10px 14px;
-                font-size: 12pt;
-                border-radius: 8px;
-            }
-            QListWidget {
-                background-color: #2a2d31;
-                border: 1px solid #50555b;
-                font-size: 12pt;
-                color: #f0f0f0;
-                border-radius: 8px;
-            }
-            QListWidget::item:selected {
-                background-color: #5865f2;
-                color: white;
-            }
-            QPushButton {
-                padding: 14px;
-                background-color: #5865f2;
-                color: white;
-                font-size: 12pt;
-                font-weight: bold;
-                border: none;
-                border-radius: 8px;
-            }
-            QPushButton:hover {
-                background-color: #4752c4;
-            }
-        """)
+        self._style()
 
         self.load_sessions()
 
@@ -205,4 +167,48 @@ class RemoveSessionDialog(QDialog):
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to remove sessions:\n{e}")
 
+    def _style(self):
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #1e1f22;
+                color: #ffffff;
+                border-radius: 12px;
+                font-family: 'Segoe UI', sans-serif;
+            }
 
+            QLineEdit {
+                background-color: #2a2d31;
+                color: #f0f0f0;
+                border: 1px solid #50555b;
+                padding: 10px 14px;
+                font-size: 12pt;
+                border-radius: 8px;
+            }
+
+            QListWidget {
+                background-color: #2a2d31;
+                border: 1px solid #50555b;
+                font-size: 12pt;
+                color: #f0f0f0;
+                border-radius: 8px;
+            }
+
+            QListWidget::item:selected {
+                background-color: #5865f2;
+                color: white;
+            }
+
+            QPushButton {
+                padding: 14px;
+                background-color: #5865f2;
+                color: white;
+                font-size: 12pt;
+                font-weight: bold;
+                border: none;
+                border-radius: 8px;
+            }
+
+            QPushButton:hover {
+                background-color: #4752c4;
+            }
+        """)

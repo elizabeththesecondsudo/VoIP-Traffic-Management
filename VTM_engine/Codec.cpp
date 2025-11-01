@@ -27,7 +27,7 @@ namespace VTM
             }
         }
 
-        const CodecInfo& CodecInfoByType(PayloadType pt)
+        const CodecInfo& GetCodecInfo(PayloadType pt)
         {
             for (const auto& info : kCodecTable)
             {
@@ -40,7 +40,7 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown payload type: {}", static_cast<int>(pt)));
         }
 
-        const CodecInfo& CodecInfoByName(std::string_view name)
+        const CodecInfo& GetCodecInfo(std::string_view name)
         {
             std::string normalized = NormalizeCodecName(name);
 

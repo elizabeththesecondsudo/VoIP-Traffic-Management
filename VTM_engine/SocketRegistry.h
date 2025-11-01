@@ -22,8 +22,8 @@ namespace VTM
         public:
             // === Public API ===
             void BuildFromRules();
-            std::shared_ptr<boost::asio::ip::udp::socket> Socket(PacketProtocol protocol) const;
-            uint16_t BoundPort(PacketProtocol protocol) const;
+            std::shared_ptr<boost::asio::ip::udp::socket> GetSocket(PacketProtocol protocol) const noexcept;
+            uint16_t BoundPort(PacketProtocol protocol) const noexcept;
 
         private:
             // === Internal Helpers ===

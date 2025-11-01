@@ -29,8 +29,8 @@ namespace VTM
             int sample_rate;
         };
 
-        const CodecInfo& CodecInfoByType(PayloadType payload_type);
-        const CodecInfo& CodecInfoByName(std::string_view name);
+        const CodecInfo& GetCodecInfo(PayloadType payload_type);
+        const CodecInfo& GetCodecInfo(std::string_view name);
         bool IsSupportedPayloadType(uint8_t payload_type);
         bool IsSupportedCodecName(std::string_view name);
 
@@ -42,10 +42,10 @@ namespace VTM
         template <typename T>
         const CodecInfo& CodecInfoOf(const T&)
         {
-            if constexpr (std::is_same_v<T, AlawTranscoder>) return CodecInfoByType(PayloadType::Alaw);
-            else if constexpr (std::is_same_v<T, UlawTranscoder>) return CodecInfoByType(PayloadType::Ulaw);
-            else if constexpr (std::is_same_v<T, SpeexTranscoder>) return CodecInfoByType(PayloadType::Speex);
-            else if constexpr (std::is_same_v<T, OpusTranscoder>) return CodecInfoByType(PayloadType::Opus);
+            if constexpr (std::is_same_v<T, AlawTranscoder>) return GetCodecInfo(PayloadType::Alaw);
+            else if constexpr (std::is_same_v<T, UlawTranscoder>) return GetCodecInfo(PayloadType::Ulaw);
+            else if constexpr (std::is_same_v<T, SpeexTranscoder>) return GetCodecInfo(PayloadType::Speex);
+            else if constexpr (std::is_same_v<T, OpusTranscoder>) return GetCodecInfo(PayloadType::Opus);
             else if constexpr (std::is_same_v<T, std::monostate>) throw std::logic_error("CodecInfoOf() called on monostate codec");
             else static_assert(sizeof(T) == 0, "Unsupported codec type in CodecInfoOf");
         }

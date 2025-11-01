@@ -21,60 +21,7 @@ class SessionConfigDialog(QDialog):
         self.source_data = source_data
         self.inputs = {}
 
-        self.setStyleSheet("""
-            QDialog {
-                background-color: #2f3136;
-                color: #ffffff;
-                border-radius: 16px;
-                padding: 20px;
-            }
-
-            QLabel {
-                font-size: 11.5pt;
-                color: #dddddd;
-                padding-bottom: 4px;
-            }
-
-            QLineEdit {
-                background-color: #202225;
-                color: #ffffff;
-                border: 1px solid #4f545c;
-                padding: 10px 14px;
-                border-radius: 12px;
-                font-size: 11pt;
-                selection-background-color: #5865f2;
-            }
-
-            QLineEdit:focus {
-                border: 1px solid #7289da;
-                background-color: #2b2f33;
-            }
-
-            QPushButton {
-                padding: 10px 20px;
-                background-color: #7289da;
-                color: white;
-                font-weight: bold;
-                font-size: 11pt;
-                border: none;
-                border-radius: 12px;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-                transition: background-color 0.3s ease;
-            }
-
-            QPushButton:hover {
-                background-color: #677bc4;
-            }
-
-            QPushButton:checked {
-                background-color: #43b581;
-                color: white;
-            }
-
-            QFormLayout {
-                padding-top: 8px;
-            }
-        """)
+        self._style()
 
         self.layout = QVBoxLayout(self)
         self.form_layout = QFormLayout()
@@ -164,3 +111,59 @@ class SessionConfigDialog(QDialog):
 
         except Exception as e:
             QMessageBox.critical(self, "Error", str(e))
+
+    def _style(self):
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #2f3136;
+                color: #ffffff;
+                border-radius: 16px;
+                padding: 20px;
+            }
+
+            QLabel {
+                font-size: 11.5pt;
+                color: #dddddd;
+                padding-bottom: 4px;
+            }
+
+            QLineEdit {
+                background-color: #202225;
+                color: #ffffff;
+                border: 1px solid #4f545c;
+                padding: 10px 14px;
+                border-radius: 12px;
+                font-size: 11pt;
+                selection-background-color: #5865f2;
+            }
+
+            QLineEdit:focus {
+                border: 1px solid #7289da;
+                background-color: #2b2f33;
+            }
+
+            QPushButton {
+                padding: 10px 20px;
+                background-color: #7289da;
+                color: white;
+                font-weight: bold;
+                font-size: 11pt;
+                border: none;
+                border-radius: 12px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                transition: background-color 0.3s ease;
+            }
+
+            QPushButton:hover {
+                background-color: #677bc4;
+            }
+
+            QPushButton:checked {
+                background-color: #43b581;
+                color: white;
+            }
+
+            QFormLayout {
+                padding-top: 8px;
+            }
+        """)

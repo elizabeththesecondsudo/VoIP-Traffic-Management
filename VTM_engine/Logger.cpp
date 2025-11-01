@@ -1,134 +1,78 @@
-#include <boost/log/core.hpp>
-#include <boost/log/sources/severity_logger.hpp>
-#include <boost/log/utility/setup/file.hpp>
-#include <boost/log/utility/setup/common_attributes.hpp>
-#include <boost/log/utility/setup/console.hpp>
-#include <boost/log/expressions.hpp>
-#include <boost/log/attributes/current_thread_id.hpp>
-#include <iostream>
 #include "Logger.h"
 #include "RulesConfig.h"
-#include <boost/log/trivial.hpp>
+
+#include <spdlog/async.h>
+#include <spdlog/sinks/rotating_file_sink.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 
 namespace VTM
 {
-	namespace Logging
-	{
-		namespace logging = boost::log;
-		namespace keywords = boost::log::keywords;
+    namespace Logging 
+    {
+        Logger::Logger()
+            : current_file_path_(Config::RulesManager::Instance().GetValue<std::string>("logging.file_path")),
+            current_severity_(Config::RulesManager::Instance().GetValue<std::string>("logging.log_filter"))
+        {
+            spdlog::init_thread_pool(8192, 1);
 
-		Logger::Logger()
-		{
-			auto& rules = Config::RulesManager::Instance();
-			current_file_path_ = rules.GetValue<std::string>("logging.file_path");
-			current_severity_ = rules.GetValue<std::string>("logging.log_filter");
+            SetupSinks(current_file_path_);
+            SetSeverityFilter(current_severity_);
+        }
 
-			SetupSinks(current_file_path_);
-			SetSeverityFilter(current_severity_);
+        Logger& Logger::Instance() 
+        {
+            static Logger instance;
+            return instance;
+        }
 
-			logging::add_common_attributes();
-			logging::core::get()->add_global_attribute("ThreadID", logging::attributes::current_thread_id());
-		}
+        void Logger::SetupSinks(const std::string& file_path) 
+        {
+            auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
+            auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+                file_path, 10 * 1024 * 1024, 3);
 
-		Logger& Logger::Instance()
-		{
-			static Logger instance;
-			return instance;
-		}
+            logger_ = std::make_shared<spdlog::async_logger>(
+                "vtm",
+                spdlog::sinks_init_list{ console_sink, file_sink },
+                spdlog::thread_pool(),
+                spdlog::async_overflow_policy::overrun_oldest);
 
-		void Logger::SetSeverityFilter(std::string_view severity_level)
-		{
-			std::string lowered(severity_level);
-			std::transform(lowered.begin(), lowered.end(), lowered.begin(), ::tolower);
+            spdlog::set_default_logger(logger_);
+            spdlog::set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%^%l%$] [TID:%t] %v");
+            spdlog::flush_on(spdlog::level::warn);
+        }
 
-			logging::core::get()->set_filter
-			(
-				logging::trivial::severity >=
-				(
-					severity_level == "trace" ? logging::trivial::trace :
-					severity_level == "debug" ? logging::trivial::debug :
-					severity_level == "info" ? logging::trivial::info :
-					severity_level == "warning" ? logging::trivial::warning :
-					severity_level == "error" ? logging::trivial::error :
-					logging::trivial::fatal
-				)
-			);
-		}
+        void Logger::SetSeverityFilter(std::string_view severity_level) 
+        {
+            namespace LogLevel = spdlog::level;
 
-		void Logger::SetupSinks(const std::string& file_path)
-		{
-			logging::core::get()->remove_all_sinks();
+            if (severity_level == "trace")     logger_->set_level(LogLevel::trace);
+            else if (severity_level == "debug") logger_->set_level(LogLevel::debug);
+            else if (severity_level == "info")  logger_->set_level(LogLevel::info);
+            else if (severity_level == "warning") logger_->set_level(LogLevel::warn);
+            else if (severity_level == "error") logger_->set_level(LogLevel::err);
+            else                                 logger_->set_level(LogLevel::critical);
+        }
 
-			logging::add_console_log
-			(
-				std::cout,
-				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%"
-			);
+        void Logger::Reload() 
+        {
+            auto& rules = Config::RulesManager::Instance();
+            const std::string new_file = rules.GetValue<std::string>("logging.file_path");
+            const std::string new_filter = rules.GetValue<std::string>("logging.log_filter");
 
-			logging::add_file_log
-			(
-				keywords::file_name = file_path,
-				keywords::rotation_size = 10 * 1024 * 1024,
-				keywords::format = "[%TimeStamp%] [%Severity%] [%ThreadID%]: %Message%",
-				keywords::auto_flush = true
-			);
-		}
+            if (new_file != current_file_path_) 
+            {
+                SetupSinks(new_file);
+                current_file_path_ = new_file;
+            }
 
-		void Logger::Reload()
-		{
-			auto& rules = Config::RulesManager::Instance();
-			const auto new_file = rules.GetValue<std::string>("logging.file_path");
-			const auto new_filter = rules.GetValue<std::string>("logging.log_filter");
+            if (new_filter != current_severity_)
+            {
+                SetSeverityFilter(new_filter);
+                current_severity_ = new_filter;
+            }
 
-			const bool file_changed = (new_file != current_file_path_);
-			const bool filter_changed = (new_filter != current_severity_);
-
-			if (file_changed)
-			{
-				SetupSinks(new_file);
-				current_file_path_ = new_file;
-			}
-
-			if (filter_changed)
-			{
-				SetSeverityFilter(new_filter);
-				current_severity_ = new_filter;
-			}
-
-			if (file_changed || filter_changed)
-			{
-				LOG_INFO("Logger configuration reloaded: file=" + current_file_path_ + ", severity=" + current_severity_);
-			}
-		}
-
-		void Logger::LogTrace(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(trace) << message;
-		}
-
-		void Logger::LogDebug(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(debug) << message;
-		}
-
-		void Logger::LogInfo(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(info) << message;
-		}
-
-		void Logger::LogWarning(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(warning) << message;
-		}
-
-		void Logger::LogError(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(error) << message;
-		}
-
-		void Logger::LogFatal(std::string_view message)
-		{
-			BOOST_LOG_TRIVIAL(fatal) << message;
-		}
-	}
-}
+            LogInfo("Logger configuration reloaded.");
+        }
+    } 
+} 

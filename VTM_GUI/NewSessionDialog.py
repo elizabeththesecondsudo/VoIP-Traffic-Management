@@ -81,65 +81,7 @@ class NewSessionDialog(QDialog):
 
         self.create_button.setFixedHeight(75)
 
-        self.setStyleSheet("""
-                    QDialog {
-                        background-color: #2f3136;
-                        color: #ffffff;
-                        border-radius: 16px;
-                        padding: 18px;
-                        font-family: 'Segoe UI', sans-serif;
-                    }
-
-                    QLabel {
-                        font-size: 13pt;
-                        color: #e4e6eb;
-                        padding-bottom: 4px;
-                    }
-
-                    QLineEdit, QComboBox {
-                        background-color: #202225;
-                        color: #f0f0f0;
-                        border: 1px solid #4f545c;
-                        padding: 10px 16px;
-                        font-size: 12pt;
-                        border-radius: 12px;
-                        min-height: 38px;
-                        margin-bottom: 10px;
-                    }
-
-                    QLineEdit:focus, QComboBox:focus {
-                        border: 1px solid #7289da;
-                        background-color: #2e3238;
-                    }
-
-                    QComboBox QAbstractItemView {
-                        background-color: #2b2f33;
-                        selection-background-color: #5865f2;
-                        color: #ffffff;
-                        border: 1px solid #4f545c;
-                        padding: 6px;
-                        outline: none;
-                    }
-
-                    QPushButton {
-                        padding: 20px 50px;
-                        background-color: #43b581;
-                        color: white;
-                        font-weight: 600;
-                        font-size: 15pt;
-                        border: none;
-                        border-radius: 18px;
-                        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-                    }
-
-                    QPushButton:hover {
-                        background-color: #3fa374;
-                    }
-
-                    QPushButton:pressed {
-                        background-color: #3ba55d;
-                    }
-                """)
+        self._style()
 
     def validate(self):
         def is_valid_ip(ip):
@@ -231,6 +173,67 @@ class NewSessionDialog(QDialog):
                 "max_packet_size": int(self.fields["B: MTU"].text().strip()),
             },
         }
+
+    def _style(self):
+        self.setStyleSheet("""
+            QDialog {
+                background-color: #2f3136;
+                color: #ffffff;
+                border-radius: 16px;
+                padding: 18px;
+                font-family: 'Segoe UI', sans-serif;
+            }
+
+            QLabel {
+                font-size: 13pt;
+                color: #e4e6eb;
+                padding-bottom: 4px;
+            }
+
+            QLineEdit, QComboBox {
+                background-color: #202225;
+                color: #f0f0f0;
+                border: 1px solid #4f545c;
+                padding: 10px 16px;
+                font-size: 12pt;
+                border-radius: 12px;
+                min-height: 38px;
+                margin-bottom: 10px;
+            }
+
+            QLineEdit:focus, QComboBox:focus {
+                border: 1px solid #7289da;
+                background-color: #2e3238;
+            }
+
+            QComboBox QAbstractItemView {
+                background-color: #2b2f33;
+                selection-background-color: #5865f2;
+                color: #ffffff;
+                border: 1px solid #4f545c;
+                padding: 6px;
+                outline: none;
+            }
+
+            QPushButton {
+                padding: 20px 50px;
+                background-color: #43b581;
+                color: white;
+                font-weight: 600;
+                font-size: 15pt;
+                border: none;
+                border-radius: 18px;
+                box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+            }
+
+            QPushButton:hover {
+                background-color: #3fa374;
+            }
+
+            QPushButton:pressed {
+                background-color: #3ba55d;
+            }
+        """)
 
 
 

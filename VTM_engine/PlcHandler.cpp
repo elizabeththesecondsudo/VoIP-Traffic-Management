@@ -16,7 +16,7 @@ namespace VTM
 				.sequence_number = 0,
 				.timestamp = 0,
 				.ssrc = ssrc
-			}, codec_(AudioTranscoding::CodecInfoByName(codec))
+			}, codec_(AudioTranscoding::GetCodecInfo(codec))
 		{
 			header_.payload_type = static_cast<uint8_t>(codec_.payload_type);
 		}

@@ -6,21 +6,20 @@ namespace VTM
 	{
 		std::expected<std::vector<RtcpBlockReport>, RtcpParsingError> RtcpBlockReportParser::Parse(std::span<const uint8_t> blocks_info_view, uint32_t count)
 		{
-			constexpr size_t kBlockSize = 24;
-
-			if (blocks_info_view.size() < static_cast<size_t>(count * kBlockSize))
+			if (blocks_info_view.size() < static_cast<size_t>(count * RtcpBlockReport::kBlockSize) ||
+				count > RtcpBlockReport::kMaxBlockReportListSize)
 			{
 				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::InvalidBlockReportSpan));
 			}
 
 			std::vector<RtcpBlockReport> blocks;
 			blocks.reserve(static_cast<size_t>(count));
+
 			for (uint32_t i = 0; i < count; ++i)
 			{
-				size_t offset = static_cast<size_t>(i * kBlockSize);
-				auto view = blocks_info_view.subspan(offset, kBlockSize);
-				auto report = MakeBlockReport(view);
-				blocks.push_back(report);
+				size_t offset = static_cast<size_t>(i * RtcpBlockReport::kBlockSize);
+				auto view = blocks_info_view.subspan(offset, RtcpBlockReport::kBlockSize);
+				blocks.push_back(MakeBlockReport(view));
 			}
 
 			return blocks;

@@ -36,8 +36,11 @@ namespace VTM
             friend class RtcpSenderReportParser;
 
         private:
-            // === Internal State ===
+            // === Lifecycle ===
             RtcpSenderReport() noexcept = default;
+
+        private:
+            // === Internal State ===
             uint32_t ssrc_ = 0;
             uint32_t ntp_seconds_ = 0;
             uint32_t ntp_fraction_ = 0;

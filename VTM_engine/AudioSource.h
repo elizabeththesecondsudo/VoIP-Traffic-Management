@@ -1,15 +1,13 @@
 ﻿#ifndef AUDIO_SOURCE_H
 #define AUDIO_SOURCE_H
 
-#include "RulesConfig.h"
 #include <string>
-#include <boost/uuid/uuid.hpp>
 #include <boost/asio/awaitable.hpp>
 #include "Rtp.h"
 #include "RtcpCompoundPacket.h"
 #include "JitterBuffer.h"
-#include "Translator.h"
 #include "Monitor.h"
+#include "Sessioncontext.h"
 
 namespace VTM
 {
@@ -28,7 +26,7 @@ namespace VTM
 
         public:
             // === Lifecycle ===
-            AudioSource(const Config::RulesManager::SourceConfig& config, boost::asio::io_context& io_context, boost::uuids::uuid id, const std::shared_ptr<AudioTranscoding::Translator>& translator, const SessionEndpoints::Endpoints& endpoints);
+            AudioSource(SessionContext& ctx, SessionPeer peer);
             ~AudioSource() noexcept;
 
         public:
@@ -49,13 +47,12 @@ namespace VTM
 
         private:
             // === Internal state ===
-            const SessionEndpoints::Endpoints endpoints_;
+            SessionContext& session_ctx_;
+            const SessionEndpoints::Endpoints& endpoints_;
             SequenceTracking sequence_tracking_;
             std::string codec_;
             PacketHandler::JitterBuffer jitter_buffer_;
             boost::asio::steady_timer playout_timer_;
-            std::shared_ptr<AudioTranscoding::Translator> translator_;
-            const boost::uuids::uuid session_id_;
             QoS::Monitor stream_monitor_;
         };
     }

@@ -27,26 +27,6 @@ namespace VTM
 			decoder_state_.reset(decoder);
 		}
 
-		SpeexTranscoder::SpeexTranscoder(SpeexTranscoder&& other) noexcept
-			:encoder_state_(std::move(other.encoder_state_)), decoder_state_(std::move(other.decoder_state_)),
-			encoder_bits_(std::move(other.encoder_bits_)), decoder_bits_(std::move(other.decoder_bits_))
-		{
-
-		}
-
-		SpeexTranscoder& SpeexTranscoder::operator=(SpeexTranscoder&& other) noexcept
-		{
-			if (this != &other) 
-			{
-				encoder_state_ = std::move(other.encoder_state_);
-				decoder_state_ = std::move(other.decoder_state_);
-				encoder_bits_ = std::move(other.encoder_bits_);
-				decoder_bits_ = std::move(other.decoder_bits_);
-			}
-
-			return *this;
-		}
-
 		void SpeexTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
 		{
 			encoded_audio.clear();
@@ -111,9 +91,9 @@ namespace VTM
 			}
 		}
 
-		const CodecInfo& SpeexTranscoder::Info() const noexcept
+		const CodecInfo& SpeexTranscoder::GetInfo() const noexcept
 		{
-			return CodecInfoByType(PayloadType::Speex);
+			return GetCodecInfo(PayloadType::Speex);
 		}
 
 		void SpeexTranscoder::DestroySpeexEncoder(void* ptr) 

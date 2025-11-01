@@ -37,13 +37,13 @@ namespace VTM
             int LatePacketWindowDuration() const noexcept { return late_packet_window_duration_; }
             int LatePacketSubwindowDuration() const noexcept { return late_packet_subwindow_duration_; }
             int LatencyCostFactor() const noexcept { return latency_cost_factor_; }
-            int DelayStepTs() const noexcept { return delay_step_ts_; }
+            int DelayStep() const noexcept { return delay_step_ts_; }
 
         private:
             // === Internal computation ===
-            int ComputeCost(int latest, float penalty_factor, int late_packet_count) const noexcept;
             std::pair<int, int> SelectLatestFromHistories(const std::array<size_t, kTimingHistoryCount>& positions) const noexcept;
-            std::pair<bool, int> ApplyPenaltyHysteresis(int latest, bool penalty_applied, int late_packet_count) const noexcept;
+            static int ComputeCost(int latest, float penalty_factor, int late_packet_count) noexcept;
+            static std::pair<bool, int> ApplyPenaltyHysteresis(int latest, bool penalty_applied, int late_packet_count) noexcept;
 
         private:
             // === Internal state ===

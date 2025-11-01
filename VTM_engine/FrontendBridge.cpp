@@ -48,7 +48,7 @@ namespace VTM
             {
                 boost::system::error_code ec = make_error_code(boost::system::errc::not_connected);
                 FrontendError error(ec, FrontendError::ErrorCode::Write);
-                LOG_ERROR(error.What());
+                LOG_ERROR("{}", error.What());
                 return;
             }
 
@@ -72,11 +72,11 @@ namespace VTM
                 if (ec)
                 {
                     FrontendError error(ec, FrontendError::ErrorCode::Accept);
-                    LOG_ERROR(error.What());
+                    LOG_ERROR("{}", error.What());
                     continue;
                 }
 
-                LOG_INFO(std::format("TCP connection accepted from {}", socket.remote_endpoint().address().to_string()));
+                LOG_INFO("TCP connection accepted from {}", socket.remote_endpoint().address().to_string());
                 net::co_spawn(io_context_, WebsocketSession(std::move(socket)), net::detached);
             }
         }
@@ -91,7 +91,7 @@ namespace VTM
             if (ec)
             {
                 FrontendError error(ec, FrontendError::ErrorCode::Handshake);
-                LOG_ERROR(error.What());
+                LOG_ERROR("{}", error.What());
                 co_return;
             }
 
@@ -112,7 +112,7 @@ namespace VTM
                 if (ec)
                 {
                     FrontendError error(ec, FrontendError::ErrorCode::Read);
-                    LOG_ERROR(error.What());
+                    LOG_ERROR("{}", error.What());
                     co_return;
                 }
 
@@ -122,7 +122,7 @@ namespace VTM
                 auto parsed = JsonMessageBuilder::ParseJsonObject(text);
                 if (!parsed)
                 {
-                    LOG_ERROR(parsed.error().What());
+                    LOG_ERROR("{}", parsed.error().What());
                     continue;
                 }
 
@@ -131,7 +131,7 @@ namespace VTM
                 {
                     auto ec = make_error_code(boost::system::errc::invalid_argument);
                     FrontendError error(ec, FrontendError::ErrorCode::Read);
-                    LOG_ERROR(std::format("{} | raw: {}", error.What(), text));
+                    LOG_ERROR("{} | raw: {}", error.What(), text);
                     continue;
                 }
 
@@ -145,7 +145,7 @@ namespace VTM
                     const std::string reason = obj.if_contains("reason")
                         ? std::string(obj.at("reason").as_string())
                         : "unknown";
-                    LOG_WARNING(std::format("Frontend error: {}", reason));
+                    LOG_WARNING("Frontend error: {}", reason);
                 }
                 else if (type == "config_reload" || type == "session_config_update")
                 {
@@ -154,7 +154,7 @@ namespace VTM
                 }
                 else
                 {
-                    LOG_WARNING(std::format("[Frontend] Unknown message type '{}' | raw: {}", type, text));
+                    LOG_WARNING("[Frontend] Unknown message type '{}' | raw: {}", type, text);
                 }
             }
         }
@@ -172,11 +172,11 @@ namespace VTM
                 if (ec)
                 {
                     FrontendError error(ec, FrontendError::ErrorCode::Write);
-                    LOG_ERROR(error.What());
+                    LOG_ERROR("{}", error.What());
                     co_return;
                 }
 
-                LOG_DEBUG(std::format("Message sent to frontend ({} bytes)", msg.size()));
+                LOG_DEBUG("Message sent to frontend ({} bytes)", msg.size());
             }
 
             writing_active_ = false;

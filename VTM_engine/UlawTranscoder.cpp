@@ -24,7 +24,7 @@ namespace VTM
             std::transform
             (
                 linear_pcm_audio.begin(), linear_pcm_audio.end(), encoded_audio.begin(),
-                [](int16_t pcm_value) -> uint8_t
+                [](int16_t pcm_value)
                 {
                     const uint16_t unsigned_pcm = static_cast<uint16_t>(pcm_value);
                     return linear_to_ulaw_lut_[unsigned_pcm];
@@ -40,16 +40,16 @@ namespace VTM
             std::transform
             (
                 encoded_audio.begin(), encoded_audio.end(), linear_pcm_audio.begin(),
-                [](uint8_t ulaw_value) -> int16_t
+                [](uint8_t ulaw_value) 
                 {
                     return static_cast<int16_t>(ulaw_to_linear_lut_[ulaw_value]);
                 }
             );
         }
 
-        const CodecInfo& UlawTranscoder::Info() const noexcept
+        const CodecInfo& UlawTranscoder::GetInfo() const noexcept
         {
-            return CodecInfoByType(PayloadType::Ulaw);
+            return GetCodecInfo(PayloadType::Ulaw);
         }
 
         void UlawTranscoder::InitializeLookupTables() noexcept

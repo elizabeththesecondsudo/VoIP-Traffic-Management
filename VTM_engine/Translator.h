@@ -1,14 +1,12 @@
 #ifndef TRANSLATOR_H
 #define TRANSLATOR_H
 
-#include "RulesConfig.h"
 #include "Rtp.h"
 #include "RtcpCompoundPacket.h"
 #include "AudioSender.h"
-#include "Endpoints.h"
 #include "CodecFactory.h"
 #include "TxStatistics.h"
-#include <boost/uuid/uuid.hpp>
+#include "Sessioncontext.h"
 
 namespace VTM
 {
@@ -18,7 +16,7 @@ namespace VTM
         {
         public:
             // === Lifecycle ===
-            Translator(const std::pair<Config::RulesManager::SourceConfig, Config::RulesManager::SourceConfig>& config_pair, const AudioRelay::SessionEndpoints& endpoints, boost::uuids::uuid id);
+            Translator(AudioRelay::SessionContext& ctx);
             ~Translator() noexcept = default;
 
         public:
@@ -35,13 +33,12 @@ namespace VTM
 
         private:
             // === Internal State ===
+            AudioRelay::SessionContext& session_ctx_;
             CodecVariant codec_a_to_b_;
             CodecVariant codec_b_to_a_;
-            const AudioRelay::SessionEndpoints session_endpoints_;
             Qos::TxStatistics stats_a_;
             Qos::TxStatistics stats_b_;
             static AudioRelay::AudioSender* sender_;
-            const boost::uuids::uuid session_id_;
             bool transcoding_enabled_ = true;
         };
     }

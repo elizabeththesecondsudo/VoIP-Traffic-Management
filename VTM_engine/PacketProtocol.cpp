@@ -17,7 +17,7 @@ namespace VTM
                 { PacketProtocol::WebSocket, "WEBSOCKET" }
             } };
 
-            inline std::string normalize_codec_name(std::string_view name)
+            inline std::string NormalizeCodecName(std::string_view name)
             {
                 std::string uppercase_name(name);
                 std::transform(uppercase_name.begin(), uppercase_name.end(), uppercase_name.begin(), ::toupper);
@@ -26,7 +26,7 @@ namespace VTM
             }
         }
 
-        const ProtocolInfo& ProtocolInfoByType(PacketProtocol type)
+        const ProtocolInfo& GetProtocolInfo(PacketProtocol type)
         {
             for (const auto& protocol : kProtocolTable)
             {
@@ -39,9 +39,9 @@ namespace VTM
             throw std::invalid_argument(std::format("Unknown protocol: {}", static_cast<int>(type)));
         }
 
-        const ProtocolInfo& ProtocolInfoByName(std::string_view name)
+        const ProtocolInfo& GetProtocolInfo(std::string_view name)
         {
-            std::string normalized = normalize_codec_name(name);
+            std::string normalized = NormalizeCodecName(name);
 
             for (const auto& protocol : kProtocolTable)
             {

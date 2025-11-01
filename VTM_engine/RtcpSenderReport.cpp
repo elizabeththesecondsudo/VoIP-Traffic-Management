@@ -9,7 +9,7 @@ namespace VTM
 		{
 			RtcpSenderReport report;
 			size_t offset = 0;
-			
+
 			if (type_info.size() < RtcpSenderReport::kRtcpSrAddHeaderSize)
 			{
 				return std::unexpected(RtcpParsingError(RtcpParsingError::ErrorCode::SrHeaderTooShort));

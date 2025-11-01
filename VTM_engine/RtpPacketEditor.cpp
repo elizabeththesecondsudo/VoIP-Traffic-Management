@@ -14,7 +14,7 @@ namespace VTM
 
             packet.insert(packet.begin() + rtp.Metadata().payload_offset, new_payload.begin(), new_payload.end());
 
-            LOG_DEBUG(std::format("Replaced RTP payload with {} bytes", new_payload.size()));
+            LOG_DEBUG("Replaced RTP payload with {} bytes", new_payload.size());
         }
 
         void RtpPacketEditor::UpdatePayloadType(std::vector<uint8_t>& packet, uint8_t payload_type, uint8_t marker) noexcept
@@ -24,8 +24,6 @@ namespace VTM
                 return;
             }
             packet[1] = (marker << 7) | (payload_type & 0x7F);
-
-            LOG_DEBUG(std::format("Updated RTP payload type to {}", payload_type));
         }
 	}
 }

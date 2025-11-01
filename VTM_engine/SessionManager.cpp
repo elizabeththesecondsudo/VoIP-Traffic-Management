@@ -31,7 +31,7 @@ namespace VTM
 
             if (session_itr != endpoint_to_session_.end())
             {
-                LOG_DEBUG(std::format("Session already exists for endpoint: {}:{}", endpoint.address().to_string(), endpoint.port()));
+                LOG_DEBUG("Session already exists for endpoint: {}:{}", endpoint.address().to_string(), endpoint.port());
                 return true;
             }
 
@@ -45,7 +45,7 @@ namespace VTM
             }
             else
             {
-                LOG_WARNING(std::format("Invalid endpoint received: {}:{}", endpoint.address().to_string(), endpoint.port()));
+                LOG_WARNING("Invalid endpoint received: {}:{}", endpoint.address().to_string(), endpoint.port());
                 return false;
             }
         }
@@ -56,7 +56,7 @@ namespace VTM
             if (session_itr != endpoint_to_session_.end())
             {
                 const auto& session = session_itr->second;
-                LOG_DEBUG(std::format("Packet routed from: {}:{}", endpoint.address().to_string(), endpoint.port()));
+                LOG_DEBUG("Packet routed from: {}:{}", endpoint.address().to_string(), endpoint.port());
                 switch (protocol)
                 {
                 case PacketProtocol::Rtp: session->ProcessRtpStream(endpoint, std::move(packet)); break;
@@ -70,7 +70,7 @@ namespace VTM
             static constexpr size_t kEndpointsPerSession = 4;
             const auto id = uuid_gen_();
             auto session = std::make_shared<AudioSession>(config, io_context_, id);
-            LOG_INFO(std::format("Created new session with ID: {}", to_string(session->Id())));
+            LOG_INFO("Created new session with ID: {}", to_string(session->Id()));
 
             const auto& endpoints = session->Endpoints();  
             const std::array<udp::endpoint, kEndpointsPerSession> keys{ endpoints.A.rtp, endpoints.B.rtp, endpoints.A.rtcp, endpoints.B.rtcp };
@@ -96,7 +96,7 @@ namespace VTM
 
                 if (error)
                 {
-                    LOG_ERROR(std::format("Session cleanup timer error: {}", error.message()));
+                    LOG_ERROR("Session cleanup timer error: {}", error.message());
                     continue;
                 }
 
@@ -112,10 +112,10 @@ namespace VTM
                 if (!session->IsActive()) 
                 {
                     const auto id = session->Id();
-                    LOG_INFO(std::format("Removing inactive session {} for endpoint {}:{}",
+                    LOG_INFO("Removing inactive session {} for endpoint {}:{}",
                         boost::uuids::to_string(id),
                         kv.first.address().to_string(),
-                        kv.first.port()));
+                        kv.first.port());
 
                     return true; // mark for erase
                 }

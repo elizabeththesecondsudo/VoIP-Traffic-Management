@@ -14,7 +14,13 @@ def main():
     window = MainWindow()
     window.loop = loop
 
-    bridge = BackendBridge(window)
+    bridge = BackendBridge()
+    bridge.connected.connect(window.update_connection_status)
+    bridge.session_init.connect(window.add_session)
+    bridge.session_end.connect(window.mark_session_inactive)
+    bridge.talking.connect(window.set_source_talking)
+    bridge.qos_update.connect(window.update_qos)
+    bridge.source_disconnected.connect(window.mark_source_disconnected)
     window.bridge = bridge
 
     loop.create_task(bridge.listen())

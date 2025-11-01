@@ -20,7 +20,7 @@ namespace VTM
             BindSocketInstance(PacketProtocol::Rtcp, rtcp_socket_, rtcp_port_);
         }
 
-        std::shared_ptr<udp::socket> SocketRegistry::Socket(PacketProtocol protocol) const
+        std::shared_ptr<udp::socket> SocketRegistry::GetSocket(PacketProtocol protocol) const noexcept
         {
             switch (protocol)
             {
@@ -30,15 +30,14 @@ namespace VTM
             }
         }
 
-        uint16_t SocketRegistry::BoundPort(PacketProtocol protocol) const
+        uint16_t SocketRegistry::BoundPort(PacketProtocol protocol) const noexcept
         {
             switch (protocol)
             {
             case PacketProtocol::Rtp: return rtp_port_;
             case PacketProtocol::Rtcp: return rtcp_port_;
+            default: return {};
             }
-
-            return {};
         }
 
         std::expected<std::shared_ptr<udp::socket>, SocketError> SocketRegistry::MakeBoundSocket(net::io_context& io_context, PacketProtocol protocol, uint16_t port)
@@ -98,19 +97,18 @@ namespace VTM
                 {
                     socket.swap(*result);
                     current_port = want_port;
-                    LOG_INFO(std::format("{} socket bound to port: {}", ProtocolInfoByType(protocol).name, want_port));
+                    LOG_INFO("{} socket bound to port: {}", GetProtocolInfo(protocol).name, want_port);
                 }
                 else
                 {
                     if (!socket)
                     {
-                        LOG_FATAL(std::format("Critical: {}", result.error().What()));
+                        LOG_FATAL("Critical: {}", result.error().What());
                         throw std::runtime_error(result.error().What());
                     }
                     else
                     {
-                        LOG_ERROR(std::format("Recoverable: {}, keeping old one on port {}",
-                            result.error().What(), current_port));
+                        LOG_ERROR("Recoverable: {}, keeping old one on port {}", result.error().What(), current_port);
                     }
                 }
             }

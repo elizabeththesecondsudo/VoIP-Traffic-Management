@@ -89,7 +89,7 @@ namespace VTM
 
         public:
             // === Accessors ===
-            size_t AvailablePacketCount() const noexcept;
+            size_t GetAvailablePacketCount() const noexcept;
 
         private:
             // === Internal Processing ===

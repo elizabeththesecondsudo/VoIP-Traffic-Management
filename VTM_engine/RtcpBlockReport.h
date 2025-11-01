@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <span>
-#include <vector>
 #include <ostream>
 #include "Utils.h"
 #include "SystemErrors.h"
@@ -14,6 +13,11 @@ namespace VTM
     {
         class RtcpBlockReport
         {
+        public:
+            // === Constants ===
+            static constexpr inline size_t kMaxBlockReportListSize = 31;
+            static constexpr inline size_t kBlockSize = 24;
+
         public:
             // === Lifecycle ===
             ~RtcpBlockReport() noexcept = default;
@@ -33,11 +37,12 @@ namespace VTM
             friend std::ostream& operator<<(std::ostream& os, const RtcpBlockReport& report);
 
         public:
-            // === Friend Parser ===
+            // === Friend Classes ===
             friend class RtcpBlockReportParser;
+            friend class RtcpSenderReport;
 
         private:
-            // === Internal State ===
+            // === Lifecycle ===
             RtcpBlockReport() noexcept = default;
 
         private:

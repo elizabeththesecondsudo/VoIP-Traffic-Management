@@ -8,17 +8,19 @@
 #include "Logger.h"
 #include "JsonMessageBuilder.h"
 #include "FrontendBridge.h"
+#include "Translator.h" 
 #include "Typedefs.h"
 
 namespace VTM
 {
 	namespace AudioRelay
 	{
-		AudioSource::AudioSource(const Config::RulesManager::SourceConfig& config, boost::asio::io_context& io_context, boost::uuids::uuid id, const std::shared_ptr<AudioTranscoding::Translator>& translator, const SessionEndpoints::Endpoints& endpoints)
-			:endpoints_(endpoints), codec_(config.codec), playout_timer_(io_context),
-			translator_(translator), session_id_(id), stream_monitor_(session_id_, endpoints_)
+		AudioSource::AudioSource(SessionContext& ctx, SessionPeer peer)
+			:session_ctx_(ctx), endpoints_(peer == SessionPeer::A ? ctx.endpoints.A : ctx.endpoints.B), 
+			codec_(peer == SessionPeer::A ? ctx.config.first.codec : ctx.config.second.codec),
+			playout_timer_(ctx.io_context), stream_monitor_(ctx.id, endpoints_)
 		{
-			net::co_spawn(io_context, PlayoutLoop(), net::detached);
+			//net::co_spawn(io_context, PlayoutLoop(), net::detached);
 		}
 
 		AudioSource::~AudioSource() noexcept
@@ -43,10 +45,11 @@ namespace VTM
 					}
 				}
 
-				LOG_DEBUG(std::format("Processed RTP packet: {}", sequence_number));
+				LOG_DEBUG("Processed RTP packet: {}", sequence_number);
 			}
 
 			stream_monitor_.UpdateReceiveStats(buffer->size());
+			/*
 			PacketHandler::JitterBuffer::Status status(PacketHandler::JitterBuffer::StatusCode::Ok);
 			jitter_buffer_.Push(buffer, std::move(rtp_obj), status);
 			if (!status)
@@ -57,7 +60,8 @@ namespace VTM
 			{
 				LOG_DEBUG(status.Message());
 			}
-			//translator_->transcode(buffer, std::move(rtp_obj), endpoints_.rtp);
+			*/
+			session_ctx_.translator->Transcode(buffer, std::move(rtp_obj), endpoints_.rtp);
 		}
 
 		void AudioSource::HandleRtcpPacket(std::shared_ptr<std::vector<uint8_t>> buffer, const PacketParser::RtcpCompoundPacket& compound)
@@ -84,7 +88,7 @@ namespace VTM
 					}, packet.TypeInfo());
 			}
 
-			translator_->UpdateAndForwardRtcp(std::move(buffer), compound, endpoints_.rtcp);
+			session_ctx_.translator->UpdateAndForwardRtcp(std::move(buffer), compound, endpoints_.rtcp);
 		}
 
 		void AudioSource::SetupSsrc(uint32_t ssrc)
@@ -99,7 +103,7 @@ namespace VTM
 			const uint32_t ssrc = packet.Header().ssrc;
 			SetupSsrc(ssrc);
 
-			LOG_INFO(std::format("Initialized RTP source with base sequence: {}", sequence_tracking_.base));
+			LOG_INFO("Initialized RTP source with base sequence: {}", sequence_tracking_.base);
 		}
 
 		net::awaitable<void> AudioSource::PlayoutLoop()
@@ -121,8 +125,8 @@ namespace VTM
 						co_return;
 					}
 
-					LOG_ERROR(std::format("Consumer timer error: {}", error.message()));
-					continue; 
+					LOG_ERROR("Consumer timer error: {}", error.message());
+					continue;
 				}
 
 				std::shared_ptr<std::vector<uint8_t>> out;
@@ -137,16 +141,16 @@ namespace VTM
 
 				if (!status) 
 				{
-					LOG_WARNING(status.Message());
+					LOG_WARNING("{}", status.Message());
 				}
 
-				translator_->Transcode(out, std::move(rtp), endpoints_.rtp);
+				session_ctx_.translator->Transcode(out, std::move(rtp), endpoints_.rtp);
 
 				status = PacketHandler::JitterBuffer::StatusCode::Ok;
 				jitter_buffer_.AdvanceTime(status);
 				if (!status)
 				{
-					LOG_WARNING(status.Message());
+					LOG_WARNING("{}", status.Message());
 				}
 			}
 		}

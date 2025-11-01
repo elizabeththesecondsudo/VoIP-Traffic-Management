@@ -24,14 +24,14 @@ namespace VTM
             // === Copy and Move Operations ===
             SpeexTranscoder(const SpeexTranscoder&) = delete;
             SpeexTranscoder& operator=(const SpeexTranscoder&) = delete;
-            SpeexTranscoder(SpeexTranscoder&& other) noexcept;
-            SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept;
+            SpeexTranscoder(SpeexTranscoder&& other) noexcept = default;
+            SpeexTranscoder& operator=(SpeexTranscoder&& other) noexcept = default;
 
         public:
             // === Public API ===
             void Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) override;
             void Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) override;
-            const CodecInfo& Info() const noexcept override;
+            const CodecInfo& GetInfo() const noexcept override;
 
         private:
             // === Nested types ===

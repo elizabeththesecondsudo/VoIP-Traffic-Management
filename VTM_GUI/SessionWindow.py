@@ -14,7 +14,6 @@ class SessionWindow(QWidget):
         self.start_time = session_info.get("start_time")  # ISO string
         self.end_time = session_info.get("end_time")      # Optional
 
-        self.setAttribute(Qt.WA_DeleteOnClose)
         self.setWindowFlag(Qt.Window)
         self.setWindowTitle(f"Session: {self.session_id}")
         self.resize(1200, 900)
@@ -76,65 +75,7 @@ class SessionWindow(QWidget):
         main_layout.addWidget(users_group)
         self.setLayout(main_layout)
 
-        self.setStyleSheet("""
-            QWidget {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                                            stop:0 #2c2f33, stop:1 #1e2124);
-                font-family: 'Segoe UI', sans-serif;
-                font-size: 11pt;
-                color: #ffffff;
-            }
-
-            QGroupBox {
-                background-color: #23272a;
-                border: 1px solid #4f545c;
-                border-radius: 20px;
-                padding: 24px;
-                margin-top: 16px;
-                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-            }
-
-            QGroupBox::title {
-                subcontrol-origin: margin;
-                subcontrol-position: top left;
-                padding: 0 12px;
-                font-size: 13pt;
-                font-weight: bold;
-                color: #7289da;
-            }
-
-            QPushButton {
-                background-color: #7289da;
-                border-radius: 10px;
-                padding: 10px 20px;
-                font-weight: bold;
-                font-size: 11pt;
-                color: white;
-                box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.3);
-            }
-
-            QPushButton:hover {
-                background-color: #677bc4;
-            }
-
-            QLabel#status_label {
-                font-size: 14pt;
-                font-weight: bold;
-                padding: 10px 16px;
-                border-radius: 10px;
-                background-color: rgba(0,0,0,0.2);
-                color: #43b581;
-            }
-
-            QLabel#timer_label {
-                font-size: 12pt;
-                font-weight: 500;
-                color: #bbbbbb;
-                padding: 8px;
-                background-color: rgba(255, 255, 255, 0.05);
-                border-radius: 8px;
-            }
-        """)
+        self._style()
 
         # Timer updater
         if not self.is_ended:
@@ -174,10 +115,8 @@ class SessionWindow(QWidget):
         self.timer_label.setText(f"⏱ Duration: {h:02}:{m:02}:{s:02}")
 
     def closeEvent(self, event):
-        parent = self.parent()
-        if parent and hasattr(parent, "unregister_session_window"):
-            parent.unregister_session_window(self.session_id)
-        super().closeEvent(event)
+        event.ignore()
+        self.hide()
 
     def update_source_status(self, ip_port, status=None, packet_loss=None, jitter=None):
         for card in [self.sourceA_card, self.sourceB_card]:
@@ -243,3 +182,64 @@ class SessionWindow(QWidget):
             "packet_loss": card.packet_loss,
             "jitter": card.jitter
         }
+
+    def _style(self):
+        self.setStyleSheet("""
+            QWidget {
+                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+                                            stop:0 #2c2f33, stop:1 #1e2124);
+                font-family: 'Segoe UI', sans-serif;
+                font-size: 11pt;
+                color: #ffffff;
+            }
+
+            QGroupBox {
+                background-color: #23272a;
+                border: 1px solid #4f545c;
+                border-radius: 20px;
+                padding: 24px;
+                margin-top: 16px;
+                box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+            }
+
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                subcontrol-position: top left;
+                padding: 0 12px;
+                font-size: 13pt;
+                font-weight: bold;
+                color: #7289da;
+            }
+
+            QPushButton {
+                background-color: #7289da;
+                border-radius: 10px;
+                padding: 10px 20px;
+                font-weight: bold;
+                font-size: 11pt;
+                color: white;
+                box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.3);
+            }
+
+            QPushButton:hover {
+                background-color: #677bc4;
+            }
+
+            QLabel#status_label {
+                font-size: 14pt;
+                font-weight: bold;
+                padding: 10px 16px;
+                border-radius: 10px;
+                background-color: rgba(0,0,0,0.2);
+                color: #43b581;
+            }
+
+            QLabel#timer_label {
+                font-size: 12pt;
+                font-weight: 500;
+                color: #bbbbbb;
+                padding: 8px;
+                background-color: rgba(255, 255, 255, 0.05);
+                border-radius: 8px;
+            }
+        """)

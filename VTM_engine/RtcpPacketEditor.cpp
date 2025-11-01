@@ -19,7 +19,7 @@ namespace VTM
                         if constexpr (std::is_same_v<T, PacketParser::RtcpSenderReport>)
                         {
                             Utils::WriteUint32(std::span<uint8_t>(rtcp_packet).subspan(offset + 24), 0, bytes_sent);
-                            LOG_DEBUG(std::format("Updated RTCP SR with bytes_sent={}", bytes_sent));
+                            LOG_DEBUG("Updated RTCP SR with bytes_sent={}", bytes_sent);
                         }
                     }, packet.TypeInfo());
 

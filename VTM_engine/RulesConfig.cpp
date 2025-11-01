@@ -82,7 +82,7 @@ namespace VTM
 
         bool RulesManager::IsCodecPresent(AudioTranscoding::PayloadType payload_type) const
         {
-            auto codec = AudioTranscoding::CodecInfoByType(payload_type).name;
+            std::string_view codec = AudioTranscoding::GetCodecInfo(payload_type).name;
 
             if (auto sessions = rules_tree_.get_child_optional("sessions"))
             {

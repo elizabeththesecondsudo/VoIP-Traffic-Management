@@ -65,7 +65,7 @@ namespace VTM
             */
             if (!is_reset_ && late) 
             {
-                LOG_DEBUG(std::format("JitterBuffer::push(): Packet is late. ts={}", packet.timestamp));
+                LOG_DEBUG("JitterBuffer::push(): Packet is late. ts={}", packet.timestamp);
                 delay_estimator_.RecordPacketTiming(static_cast<int>(packet.timestamp) -
                     static_cast<int>(next_retrieval_deadline_) - arrival_tolerance_ts_);
             }
@@ -82,7 +82,7 @@ namespace VTM
             * Reject packets that are too late.
             */
             if (is_reset_ || RtpUtilities::IsTimestampNewerOrEqual(packet.timestamp +
-                packet.duration + delay_estimator_.DelayStepTs(), next_playout_timestamp_))
+                packet.duration + delay_estimator_.DelayStep(), next_playout_timestamp_))
             {
                 if (IsDuplicatePacket(packet))
                 {
@@ -169,9 +169,8 @@ namespace VTM
             if (app_buffered_duration_ >= 0)
             {
                 next_retrieval_deadline_ = next_playout_timestamp_ - app_buffered_duration_;
-                LOG_TRACE(std::format(
-                    "JitterBuffer::advance_time(): next_retrieval_deadline = {} - {} = {}",
-                    next_playout_timestamp_, app_buffered_duration_, next_retrieval_deadline_));
+                LOG_TRACE("JitterBuffer::advance_time(): next_retrieval_deadline = {} - {} = {}",
+                    next_playout_timestamp_, app_buffered_duration_, next_retrieval_deadline_);
 
             }
             else
@@ -200,7 +199,7 @@ namespace VTM
             arrival_tolerance_ts_ = tolerance;
         }
 
-        size_t JitterBuffer::AvailablePacketCount() const noexcept
+        size_t JitterBuffer::GetAvailablePacketCount() const noexcept
         {
             if (is_reset_)
             {
@@ -243,12 +242,12 @@ namespace VTM
             {
                 status = StatusCode::DelayDecreased;
                 interpolation_duration_ = -optimal_delay;
-                LOG_INFO(std::format("Delay decreased by {} ts", -optimal_delay));
+                LOG_INFO("Delay decreased by {} ts", -optimal_delay);
             }
             else
             {
                 status = StatusCode::DelayIncreased;
-                LOG_INFO(std::format("Delay increased by {} ts", optimal_delay));
+                LOG_INFO("Delay increased by {} ts", optimal_delay);
             }
         }
 
@@ -306,7 +305,7 @@ namespace VTM
             auto result = PacketParser::RtpParser::Parse(*packet.data);
             if (!result)
             {
-                LOG_ERROR(result.error().What());
+                LOG_ERROR("{}", result.error().What());
                 return;
             }
             packet.rtp_obj = std::make_unique<PacketParser::RtpPacket>(std::move(*result));
@@ -465,7 +464,7 @@ namespace VTM
             auto result = PacketParser::RtpParser::Parse(*packet.data);
             if (!result)
             {
-                LOG_ERROR(result.error().What());
+                LOG_ERROR("{}", result.error().What());
                 return;
             }
             packet.rtp_obj = std::make_unique<PacketParser::RtpPacket>(std::move(*result));

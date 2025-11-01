@@ -21,8 +21,8 @@ namespace VTM
             std::string_view name;
         };
 
-        const ProtocolInfo& ProtocolInfoByType(PacketProtocol type);
-        const ProtocolInfo& ProtocolInfoByName(std::string_view name);
+        const ProtocolInfo& GetProtocolInfo(PacketProtocol type);
+        const ProtocolInfo& GetProtocolInfo(std::string_view name);
     }
 }
 

@@ -8,7 +8,7 @@
         int err = (x);                                                                 \
         if (err != OPUS_OK)                                                            \
         {                                                                              \
-            LOG_ERROR(std::format("Opus CTL failed: {}", opus_strerror(err)));         \
+            LOG_ERROR("Opus CTL failed: {}", opus_strerror(err));                      \
             throw std::runtime_error("Opus encoder configuration failed");             \
         }                                                                              \
     } while (0)
@@ -24,14 +24,14 @@ namespace VTM
             auto* encoder = opus_encoder_create(kSampleRate, kMonoChannels, OPUS_APPLICATION_VOIP, &error);
             if (error != OPUS_OK)
             {
-                LOG_FATAL(std::format("Opus encoder creation failed: {}", opus_strerror(error)));
+                LOG_FATAL("Opus encoder creation failed: {}", opus_strerror(error));
                 throw std::bad_alloc();
             }
 
             auto* decoder = opus_decoder_create(kSampleRate, kMonoChannels, &error);
             if (error != OPUS_OK)
             {
-                LOG_FATAL(std::format("Opus decoder creation failed: {}", opus_strerror(error)));
+                LOG_FATAL("Opus decoder creation failed: {}", opus_strerror(error));
                 opus_encoder_destroy(encoder);
                 throw std::bad_alloc();
             }
@@ -40,7 +40,6 @@ namespace VTM
             decoder_state_.reset(decoder);
 
             SetEncoderParameters();
-            LOG_INFO("in OpusTranscoder::OpusTranscoder()");
         }
 
         void OpusTranscoder::Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio)
@@ -61,7 +60,7 @@ namespace VTM
             // === Error handling ===
             if (encoded_bytes < 0)
             {
-                LOG_ERROR(std::format("Opus encoding failed: {}", opus_strerror(encoded_bytes)));
+                LOG_ERROR("Opus encoding failed: {}", opus_strerror(encoded_bytes));
                 encoded_audio.clear();
                 return;
             }
@@ -89,7 +88,7 @@ namespace VTM
             // === Error handling ===
             if (decoded_samples < 0)
             {
-                LOG_ERROR(std::format("Opus decoding failed: {}", opus_strerror(decoded_samples)));
+                LOG_ERROR("Opus decoding failed: {}", opus_strerror(decoded_samples));
                 linear_pcm_audio.clear();
                 return;
             }
@@ -98,9 +97,9 @@ namespace VTM
             linear_pcm_audio.assign(buffer.begin(), buffer.begin() + decoded_samples);
         }
 
-        const CodecInfo& OpusTranscoder::Info() const noexcept
+        const CodecInfo& OpusTranscoder::GetInfo() const noexcept
         {
-            return CodecInfoByType(PayloadType::Opus);
+            return GetCodecInfo(PayloadType::Opus);
         }
 
         void OpusTranscoder::SetEncoderParameters()
@@ -110,7 +109,7 @@ namespace VTM
             // Optimize encoder for voice input
             OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE))); 
             // Set target bitrate according to codec info
-            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_BITRATE(CodecInfoByType(PayloadType::Opus).bitrate)));
+            OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_BITRATE(GetCodecInfo(PayloadType::Opus).bitrate)));
             // Disable variable bitrate to keep RTP packet sizes stable
             OPUS_CTL_CHECK(opus_encoder_ctl(encoder_state_.get(), OPUS_SET_VBR(0))); 
             // Set encoder complexity (tradeoff between CPU and quality)

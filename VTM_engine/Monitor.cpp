@@ -20,12 +20,13 @@ namespace VTM
 
         void Monitor::HandleSenderReport(const PacketParser::RtcpSenderReport& sr_packet)
         {
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Handling RTCP SR packet", ssrc_));
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] NTP Seconds: {}", ssrc_, sr_packet.NtpSeconds()));
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] NTP Fraction: {}", ssrc_, sr_packet.NtpFraction()));
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] RTP Timestamp: {}", ssrc_, sr_packet.RtpTimestamp()));
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Packets Sent: {}", ssrc_, sr_packet.PacketsSent()));
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Octets Sent: {}", ssrc_, sr_packet.OctetsSent()));
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] Handling RTCP SR packet", ssrc_);
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] NTP Seconds: {}", ssrc_, sr_packet.NtpSeconds());
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] NTP Fraction: {}", ssrc_, sr_packet.NtpFraction());
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] RTP Timestamp: {}", ssrc_, sr_packet.RtpTimestamp());
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] Packets Sent: {}", ssrc_, sr_packet.PacketsSent());
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] Octets Sent: {}", ssrc_, sr_packet.OctetsSent());
+
 
             UpdateSenderReportStats(sr_packet.PacketsSent(), sr_packet.OctetsSent());
 
@@ -38,9 +39,9 @@ namespace VTM
                     continue;
                 }
 
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Block Report inside SR:", ssrc_));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Fraction Lost: {}", ssrc_, block.FractionLost()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Jitter: {}", ssrc_, block.Jitter()));
+                LOG_DEBUG("[QoS][Monitor][SSRC={}] Block Report inside SR:", ssrc_);
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Fraction Lost: {}", ssrc_, block.FractionLost());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Jitter: {}", ssrc_, block.Jitter());
 
                 UpdateJitterFromBlock(block);
             }
@@ -50,12 +51,12 @@ namespace VTM
 
         void Monitor::HandleReceptionReport(const PacketParser::RtcpReceptionReport& rr_packet)
         {
-            LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Handling RTCP RR packet", ssrc_));
+            LOG_DEBUG("[QoS][Monitor][SSRC={}] Handling RTCP RR packet", ssrc_);
             const auto& blocks = rr_packet.BlockReports();
 
             if (blocks.empty()) 
             {
-                LOG_WARNING(std::format("[QoS][Monitor][SSRC={}] Received RTCP RR with no report blocks", ssrc_));
+                LOG_WARNING("[QoS][Monitor][SSRC={}] Received RTCP RR with no report blocks", ssrc_);
                 return;
             }
 
@@ -66,13 +67,13 @@ namespace VTM
                     continue;
                 }
 
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Block Report:", ssrc_));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Fraction Lost: {}", ssrc_, block.FractionLost()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Total Lost: {}", ssrc_, block.TotalLost()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Last Sequence Number: {}", ssrc_, block.LastSeq()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Jitter: {}", ssrc_, block.Jitter()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Last SR Time: {}", ssrc_, block.LastSrTime()));
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}]   Delay Since Last SR: {}", ssrc_, block.DelaySinceSr()));
+                LOG_DEBUG("[QoS][Monitor][SSRC={}] Block Report:", ssrc_);
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Fraction Lost: {}", ssrc_, block.FractionLost());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Total Lost: {}", ssrc_, block.TotalLost());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Last Sequence Number: {}", ssrc_, block.LastSeq());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Jitter: {}", ssrc_, block.Jitter());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Last SR Time: {}", ssrc_, block.LastSrTime());
+                LOG_DEBUG("[QoS][Monitor][SSRC={}]   Delay Since Last SR: {}", ssrc_, block.DelaySinceSr());
 
                 source_metrics_.lost_rate = static_cast<float>(block.FractionLost()) * 100.0f / 256.0f;
 
@@ -110,11 +111,11 @@ namespace VTM
                     if (cname_.empty())
                     {
                         cname_ = std::move(new_cname);
-                        LOG_INFO(std::format("[QoS][Monitor][SSRC={}] CNAME set to '{}'", ssrc_, cname_));
+                        LOG_INFO("[QoS][Monitor][SSRC={}] CNAME set to '{}'", ssrc_, cname_);
                     }
                     else if (cname_ != new_cname)
                     {
-                        LOG_WARNING(std::format("[QoS][Monitor][SSRC={}] CNAME anomaly: '{}' -> '{}' (ignored)", ssrc_, cname_, new_cname));
+                        LOG_WARNING("[QoS][Monitor][SSRC={}] CNAME anomaly: '{}' -> '{}' (ignored)", ssrc_, cname_, new_cname);
                     }
 
                     break;
@@ -207,7 +208,7 @@ namespace VTM
             */
             if (block.LastSrTime() == 0 && block.DelaySinceSr() == 0)
             {
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Skipping RTT computation - no prior SR received", ssrc_));
+                LOG_DEBUG("[QoS][Monitor][SSRC={}] Skipping RTT computation - no prior SR received", ssrc_);
                 return;
             }
 
@@ -236,7 +237,7 @@ namespace VTM
 
             if (rtt_ntp_units <= 0)
             {
-                LOG_WARNING(std::format("[QoS][Monitor][SSRC={}] Invalid or negative RTT value - ignoring", ssrc_));
+                LOG_WARNING("[QoS][Monitor][SSRC={}] Invalid or negative RTT value - ignoring", ssrc_);
                 return;
             }
 
@@ -249,13 +250,12 @@ namespace VTM
             if (rtt_ms > 0.0f && rtt_ms < 10000.0f)
             {
                 source_metrics_.rtt_ms = rtt_ms;
-                LOG_DEBUG(std::format("[QoS][Monitor][SSRC={}] Computed RTT: {:.3f} ms "
-                    "(local_ntp=0x{:016X}, LSR=0x{:08X}, DLSR=0x{:08X})",
-                    ssrc_, rtt_ms, local_ntp_time, last_sr_timestamp, delay_since_last_sr));
+                LOG_DEBUG("[QoS][Monitor][SSRC={}] Computed RTT: {:.3f} ms (local_ntp=0x{:016X}, LSR=0x{:08X}, DLSR=0x{:08X})",
+                    ssrc_, rtt_ms, local_ntp_time, last_sr_timestamp, delay_since_last_sr);
             }
             else
             {
-                LOG_WARNING(std::format("[QoS][Monitor][SSRC={}] Ignoring abnormal RTT value: {:.3f} ms", ssrc_, rtt_ms));
+                LOG_WARNING("[QoS][Monitor][SSRC={}] Ignoring abnormal RTT value: {:.3f} ms", ssrc_, rtt_ms);
             }
         }
 

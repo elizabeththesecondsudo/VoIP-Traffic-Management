@@ -32,14 +32,14 @@ namespace VTM
 
             if (new_mtu != max_receive_size_)
             {
-                LOG_INFO(std::format("Max receive size (MTU) updated from {} to {}", max_receive_size_, new_mtu));
-                max_receive_size_ = new_mtu;       
+                LOG_INFO("Max receive size (MTU) updated from {} to {}", max_receive_size_, new_mtu);
+                max_receive_size_ = new_mtu;
                 rtp_recv_buffer_.resize(new_mtu, 0);
                 rtcp_recv_buffer_.resize(new_mtu, 0);
             }
             else
             {
-                LOG_DEBUG(std::format("Max receive size (MTU) unchanged at {}", max_receive_size_));
+                LOG_DEBUG("Max receive size (MTU) unchanged at {}", max_receive_size_);
             }
 
             net::co_spawn(io_context_, ReceiveLoop(PacketProtocol::Rtp, rtp_recv_buffer_), net::detached);
@@ -48,10 +48,10 @@ namespace VTM
 
         net::awaitable<void> AudioListener::ReceiveLoop(PacketProtocol protocol, std::vector<uint8_t>& recv_buffer)
         {
-            auto socket = socket_registry_.Socket(protocol);
+            auto socket = socket_registry_.GetSocket(protocol);
             if (!socket)
             {
-                LOG_ERROR(std::format("[{}] No available socket", ProtocolInfoByType(protocol).name));
+                LOG_ERROR("[{}] No available socket", GetProtocolInfo(protocol).name);
                 co_return;
             }
 
@@ -68,7 +68,7 @@ namespace VTM
                 if (ec)
                 {
                     SocketError error(ec, protocol);
-                    LOG_ERROR(error.What());
+                    LOG_ERROR("{}", error.What());
                     continue; 
                 }
 
@@ -76,11 +76,11 @@ namespace VTM
                     recv_buffer.begin(),
                     recv_buffer.begin() + bytes_transferred);
 
-                LOG_DEBUG(std::format("Received {} packet of {} bytes from {}:{}",
-                    ProtocolInfoByType(protocol).name,
+                LOG_DEBUG("Received {} packet of {} bytes from {}:{}",
+                    GetProtocolInfo(protocol).name,
                     bytes_transferred,
                     remote_endpoint.address().to_string(),
-                    remote_endpoint.port()));
+                    remote_endpoint.port());
 
                 if (session_manager_.EnsureSession(remote_endpoint, protocol))
                 {
@@ -88,10 +88,10 @@ namespace VTM
                 }
                 else
                 {
-                    LOG_WARNING(std::format("{} packet from unknown source: {}:{}",
-                        ProtocolInfoByType(protocol).name,
+                    LOG_WARNING("{} packet from unknown source: {}:{}",
+                        GetProtocolInfo(protocol).name,
                         remote_endpoint.address().to_string(),
-                        remote_endpoint.port()));
+                        remote_endpoint.port());
                 }
             }
         }

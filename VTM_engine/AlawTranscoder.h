@@ -19,7 +19,7 @@ namespace VTM
             // === Core API ===
             void Encode(std::vector<uint8_t>& encoded_audio, std::span<const int16_t> linear_pcm_audio) override;
             void Decode(std::span<const uint8_t> encoded_audio, std::vector<int16_t>& linear_pcm_audio) override;
-            const CodecInfo& Info() const noexcept override;
+            const CodecInfo& GetInfo() const noexcept override;
 
         public:
             // === Static Initialization ===
